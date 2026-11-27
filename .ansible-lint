@@ -1,0 +1,7 @@
+---
+profile: production
+exclude_paths:
+  - .local/
+  - .tools/
+  - .venv/
+  - reports/

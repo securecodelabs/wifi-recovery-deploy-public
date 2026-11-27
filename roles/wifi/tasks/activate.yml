@@ -1,0 +1,233 @@
+---
+- name: Inspect the current release link
+  ansible.builtin.stat:
+    path: '{{ wifi_root }}/current'
+    follow: false
+  register: wifi_previous_current
+
+- name: Require an ordinary release symlink or an unused current path
+  ansible.builtin.assert:
+    that:
+      - not wifi_previous_current.stat.exists or wifi_previous_current.stat.islnk
+    fail_msg: The current path is not a symlink; it will not be replaced.
+
+- name: Inspect the previous systemd unit
+  ansible.builtin.stat:
+    path: '{{ wifi_unit_path }}'
+    checksum_algorithm: sha1
+  register: wifi_previous_unit_stat
+
+- name: Preserve the previous systemd unit for rollback
+  ansible.builtin.slurp:
+    src: '{{ wifi_unit_path }}'
+  when: wifi_previous_unit_stat.stat.exists
+  register: wifi_previous_unit
+
+- name: Read the previous service state
+  ansible.builtin.command:
+    argv: [systemctl, is-active, '{{ wifi_service_name }}.service']
+  changed_when: false
+  failed_when: false
+  register: wifi_previous_active
+
+- name: Read the previous boot enablement
+  ansible.builtin.command:
+    argv: [systemctl, is-enabled, '{{ wifi_service_name }}.service']
+  changed_when: false
+  failed_when: false
+  register: wifi_previous_enabled
+
+- name: Render the desired service unit
+  ansible.builtin.set_fact:
+    wifi_unit_contents: "{{ lookup('ansible.builtin.template', 'wifi-recovery-api.service.j2') }}"
+
+- name: Decide whether activation changes are needed
+  ansible.builtin.set_fact:
+    wifi_activation_needed: >-
+      {{ wifi_previous_current.stat.lnk_source | default('') != wifi_release_dir
+      or wifi_previous_unit_stat.stat.checksum | default('') != (wifi_unit_contents | hash('sha1'))
+      or wifi_binary_downloads.changed or wifi_engine_unpack.changed }}
+
+- name: Discover the currently managed listener before changing configuration
+  ansible.builtin.set_fact:
+    wifi_previous_sockets: >-
+      {{ (wifi_previous_unit.content | default('') | b64decode)
+      | regex_findall('--listen ([0-9.]+:[0-9]+)') }}
+  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
+
+- name: Require a recognizable listener for active-job checks
+  ansible.builtin.assert:
+    that: wifi_previous_sockets | length == 1
+    fail_msg: The active unit is not recognized; inspect it before replacing it.
+  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
+
+- name: Use the existing listener for active-job checks
+  ansible.builtin.set_fact:
+    wifi_previous_health_url: "http://{{ wifi_previous_sockets[0] | regex_replace('^0[.]0[.]0[.]0:', '127.0.0.1:') }}"
+  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
+
+- name: Read existing jobs before a service change
+  ansible.builtin.uri:
+    url: '{{ wifi_previous_health_url }}/v1/jobs?limit=100&offset=0'
+    return_content: true
+    timeout: 10
+  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
+  register: wifi_first_jobs
+
+- name: Read any further job pages
+  ansible.builtin.uri:
+    url: '{{ wifi_previous_health_url }}/v1/jobs?limit=100&offset={{ item }}'
+    return_content: true
+    timeout: 10
+  loop: "{{ range(100, wifi_first_jobs.json.total | default(0) | int, 100) | list }}"
+  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
+  register: wifi_more_jobs
+
+- name: Refuse an upgrade while jobs are active
+  ansible.builtin.assert:
+    that:
+      - >-
+        (wifi_first_jobs.json.jobs +
+        (wifi_more_jobs.results | map(attribute='json.jobs') | flatten))
+        | selectattr('state', 'in', ['queued', 'running', 'stopping']) | list | length == 0
+    fail_msg: Stop or finish active jobs before deploying a changed service.
+  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
+
+- name: Validate CPU execution before activation
+  ansible.builtin.command:
+    argv: ['{{ wifi_release_dir }}/engine/bin/wifi-gpu', selftest, --cpu-only]
+  become_user: '{{ wifi_service_user }}'
+  become: true
+  environment: '{{ wifi_runtime_environment }}'
+  changed_when: false
+  when: wifi_activation_needed
+
+- name: Validate actual HIP execution before activation
+  ansible.builtin.command:
+    argv:
+      - '{{ wifi_release_dir }}/engine/bin/wifi-gpu'
+      - selftest
+      - --backend
+      - hip
+      - --device
+      - '{{ wifi_hip_device | string }}'
+  become_user: '{{ wifi_service_user }}'
+  become: true
+  environment: '{{ wifi_runtime_environment }}'
+  changed_when: false
+  when: wifi_activation_needed and not wifi_cpu
+
+- name: Activate the selected release
+  block:
+    - name: Install the desired systemd unit
+      ansible.builtin.copy:
+        content: '{{ wifi_unit_contents }}'
+        dest: '{{ wifi_unit_path }}'
+        owner: root
+        group: root
+        mode: '0644'
+      register: wifi_unit_install
+
+    - name: Select the verified release
+      ansible.builtin.file:
+        src: '{{ wifi_release_dir }}'
+        dest: '{{ wifi_root }}/current'
+        state: link
+        owner: '{{ wifi_service_user }}'
+        group: '{{ wifi_service_group }}'
+        force: true
+
+    - name: Validate the installed unit
+      ansible.builtin.command:
+        argv: [systemd-analyze, verify, '{{ wifi_unit_path }}']
+      changed_when: false
+      when: wifi_activation_needed
+
+    - name: Enable and start the service
+      ansible.builtin.systemd_service:
+        name: '{{ wifi_service_name }}.service'
+        enabled: true
+        daemon_reload: '{{ wifi_unit_install.changed }}'
+        state: "{{ 'restarted' if wifi_activation_needed else 'started' }}"
+
+    - name: Wait for the expected ready API
+      ansible.builtin.uri:
+        url: '{{ wifi_health_url }}/readyz'
+        return_content: true
+        timeout: 5
+      register: wifi_ready
+      until:
+        - wifi_ready.status | default(0) == 200
+        - wifi_ready.json.ready | default(false)
+        - wifi_ready.json.version | default('') == wifi_api_version
+        - wifi_ready.json.engine_version | default('') == wifi_engine_version
+        - wifi_ready.json.backend | default('') == ('cpu' if wifi_cpu else 'hip')
+      retries: '{{ wifi_startup_attempts }}'
+      delay: '{{ wifi_startup_delay }}'
+
+  rescue:
+    - name: Stop the unsuccessful activation
+      ansible.builtin.systemd_service:
+        name: '{{ wifi_service_name }}.service'
+        state: stopped
+        enabled: false
+        daemon_reload: true
+      when: wifi_unit_install is defined and wifi_unit_install is succeeded
+
+    - name: Restore the previous release link
+      ansible.builtin.file:
+        src: '{{ wifi_previous_current.stat.lnk_source }}'
+        dest: '{{ wifi_root }}/current'
+        state: link
+        owner: '{{ wifi_service_user }}'
+        group: '{{ wifi_service_group }}'
+        force: true
+      when: wifi_previous_current.stat.exists
+
+    - name: Remove the failed first release link
+      ansible.builtin.file:
+        path: '{{ wifi_root }}/current'
+        state: absent
+      when: not wifi_previous_current.stat.exists
+
+    - name: Restore the previous systemd unit
+      ansible.builtin.copy:
+        content: '{{ wifi_previous_unit.content | b64decode }}'
+        dest: '{{ wifi_unit_path }}'
+        owner: root
+        group: root
+        mode: '0644'
+      when: wifi_previous_unit_stat.stat.exists
+
+    - name: Remove the unsuccessful first systemd unit
+      ansible.builtin.file:
+        path: '{{ wifi_unit_path }}'
+        state: absent
+      when: not wifi_previous_unit_stat.stat.exists
+
+    - name: Reload the restored service definitions
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Clear unsuccessful start limits before restoring service
+      ansible.builtin.command:
+        argv: [systemctl, reset-failed, '{{ wifi_service_name }}.service']
+      environment:
+        LC_ALL: C
+      changed_when: false
+      register: wifi_reset_failed
+      failed_when: wifi_reset_failed.rc != 0 and 'not loaded' not in wifi_reset_failed.stderr
+      when: wifi_previous_unit_stat.stat.exists
+
+    - name: Restore previous service state
+      ansible.builtin.systemd_service:
+        name: '{{ wifi_service_name }}.service'
+        enabled: "{{ wifi_previous_enabled.stdout == 'enabled' }}"
+        state: "{{ 'started' if wifi_previous_active.stdout == 'active' else 'stopped' }}"
+      when: wifi_previous_unit_stat.stat.exists
+
+    - name: Report the failed activation
+      ansible.builtin.fail:
+        msg: >-
+          Activation failed. The previous unit and current link were restored;
+          persistent data was not removed. Inspect journalctl -u {{ wifi_service_name }}.

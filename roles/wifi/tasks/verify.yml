@@ -1,0 +1,88 @@
+---
+- name: Set the verification endpoint
+  ansible.builtin.set_fact:
+    wifi_verify_url: >-
+      http://{{ '127.0.0.1' if wifi_listen_address == '0.0.0.0' else wifi_listen_address }}:{{ wifi_port }}
+
+- name: Create the verification directory
+  ansible.builtin.file:
+    path: '{{ wifi_root }}/verification'
+    state: directory
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+    mode: '0700'
+
+- name: Install the synthetic acceptance test
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/tests/acceptance.py'
+    dest: '{{ wifi_root }}/verification/acceptance.py'
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+    mode: '0700'
+
+- name: Exercise real recovery and job lifecycle operations
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - '{{ wifi_root }}/verification/acceptance.py'
+      - --url
+      - '{{ wifi_verify_url }}'
+      - suite
+      - --client
+      - '{{ wifi_root }}/current/bin/wifi-recovery-client'
+  become: true
+  become_user: '{{ wifi_service_user }}'
+  changed_when: true
+  register: wifi_acceptance
+
+- name: Preserve the synthetic result identity
+  ansible.builtin.set_fact:
+    wifi_acceptance_result: '{{ wifi_acceptance.stdout | from_json }}'
+
+- name: Require no active jobs before the requested restart
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - '{{ wifi_root }}/verification/acceptance.py'
+      - --url
+      - '{{ wifi_verify_url }}'
+      - quiescent
+  become: true
+  become_user: '{{ wifi_service_user }}'
+  changed_when: false
+  when: wifi_verify_restart | default(false) | bool
+
+- name: Restart the service to check persistent storage
+  ansible.builtin.systemd_service:
+    name: '{{ wifi_service_name }}.service'
+    state: restarted
+  when: wifi_verify_restart | default(false) | bool
+
+- name: Wait for readiness after verification operations
+  ansible.builtin.uri:
+    url: '{{ wifi_verify_url }}/readyz'
+    return_content: true
+  register: wifi_verify_ready
+  until: wifi_verify_ready.status | default(0) == 200 and wifi_verify_ready.json.ready | default(false)
+  retries: 30
+  delay: 2
+
+- name: Verify the unchanged persisted result and delete only that synthetic job
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - '{{ wifi_root }}/verification/acceptance.py'
+      - --url
+      - '{{ wifi_verify_url }}'
+      - verify
+      - '{{ wifi_acceptance_result.job_id }}'
+      - --expected-sha
+      - '{{ wifi_acceptance_result.result_sha256 }}'
+      - --delete
+  become: true
+  become_user: '{{ wifi_service_user }}'
+  changed_when: true
+
+- name: Report verified behavior
+  ansible.builtin.debug:
+    var: wifi_acceptance_result

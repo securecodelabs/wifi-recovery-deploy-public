@@ -1,0 +1,14 @@
+---
+wifi_recovery:
+  hosts:
+    recovery:
+      ansible_host: recovery.example.net
+      ansible_user: wifi-service
+  vars:
+    wifi_root: /home/wifi-service/wifi-suite
+    wifi_data_dir: /home/wifi-service/wifi-suite/data
+    wifi_listen_address: 127.0.0.1
+    wifi_port: 8080
+    wifi_gpu_pci: '0000:01:00.0'
+    # Extract pinned ROCm userspace packages under wifi_root; keep the host driver.
+    wifi_install_hip_runtime: true

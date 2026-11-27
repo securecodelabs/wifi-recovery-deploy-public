@@ -1,0 +1,25 @@
+---
+- name: Check whether this exact runtime package was extracted
+  ansible.builtin.stat:
+    path: '{{ wifi_runtime_dir }}/.{{ wifi_package.sha256 }}'
+  register: wifi_package_marker
+
+- name: Extract the verified runtime package as the service account
+  ansible.builtin.command:
+    argv:
+      - dpkg-deb
+      - --extract
+      - '{{ wifi_root }}/downloads/{{ wifi_package.sha256 }}.deb'
+      - '{{ wifi_runtime_dir }}'
+    creates: '{{ wifi_runtime_dir }}/.{{ wifi_package.sha256 }}'
+  become: true
+  become_user: '{{ wifi_service_user }}'
+
+- name: Record successful runtime package extraction
+  ansible.builtin.copy:
+    content: '{{ wifi_package.sha256 }}\n'
+    dest: '{{ wifi_runtime_dir }}/.{{ wifi_package.sha256 }}'
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+    mode: '0600'
+  when: not wifi_package_marker.stat.exists

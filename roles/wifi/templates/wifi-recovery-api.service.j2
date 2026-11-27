@@ -1,0 +1,48 @@
+[Unit]
+Description=WiFi recovery API
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User={{ wifi_service_user }}
+Group={{ wifi_service_group }}
+WorkingDirectory={{ wifi_root }}
+ExecStart={{ wifi_root }}/current/bin/wifi-recovery-api \
+    --listen {{ wifi_listen_socket }} \
+    --data-dir {{ wifi_data_dir }} \
+    --engine {{ wifi_root }}/current/engine/bin/wifi-gpu \
+    --max-jobs {{ wifi_max_jobs }} \
+    --max-upload-mib {{ wifi_max_upload_mib }} \
+{% if wifi_cpu %}
+    --cpu
+{% else %}
+    --hip-device {{ wifi_hip_device }}{{ (' --gpu-pci ' + wifi_gpu_pci) if wifi_gpu_pci else '' }}
+{% endif %}
+Environment="HOME={{ ansible_facts['getent_passwd'][wifi_service_user][4] }}"
+Environment="XDG_CACHE_HOME={{ wifi_cache_dir }}"
+Environment="AMD_COMGR_CACHE_DIR={{ wifi_cache_dir }}/comgr"
+Environment="HIP_CACHE_DIR={{ wifi_cache_dir }}/hip"
+Environment="LD_LIBRARY_PATH={{ wifi_runtime_library_dirs | join(':') }}"
+UMask=0077
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=90
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={{ wifi_data_dir }} {{ wifi_cache_dir }}
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

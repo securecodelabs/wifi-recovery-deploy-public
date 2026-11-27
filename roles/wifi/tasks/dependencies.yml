@@ -1,0 +1,17 @@
+---
+- name: Install native distribution library dependencies
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - libdrm-amdgpu1
+      - libnuma1
+      - libelf1t64
+      - libtinfo6
+      - libzstd1
+      - zlib1g
+      - libstdc++6
+      - libssl3t64
+      - pciutils
+    state: present
+    update_cache: true
+    cache_valid_time: 86400

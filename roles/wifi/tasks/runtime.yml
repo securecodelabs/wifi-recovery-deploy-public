@@ -1,0 +1,28 @@
+---
+- name: Create the private userspace runtime directory
+  ansible.builtin.file:
+    path: '{{ wifi_runtime_dir }}'
+    state: directory
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+    mode: '0700'
+
+- name: Download checksum-pinned AMD userspace packages
+  ansible.builtin.get_url:
+    url: '{{ wifi_rocm_base_url }}/{{ item.file }}'
+    dest: '{{ wifi_root }}/downloads/{{ item.sha256 }}.deb'
+    checksum: 'sha256:{{ item.sha256 }}'
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+    mode: '0600'
+    timeout: 120
+  loop: '{{ wifi_rocm_packages }}'
+  loop_control:
+    label: '{{ item.file | basename }}'
+
+- name: Extract native userspace without running package installation scripts
+  ansible.builtin.include_tasks: runtime_package.yml
+  loop: '{{ wifi_rocm_packages }}'
+  loop_control:
+    loop_var: wifi_package
+    label: '{{ wifi_package.file | basename }}'

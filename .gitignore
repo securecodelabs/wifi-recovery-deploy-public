@@ -1,0 +1,11 @@
+.venv/
+.local/
+.tools/
+.ansible/
+reports/
+__pycache__/
+*.pyc
+*.retry
+inventory.yml
+inventory.yaml
+*.vault

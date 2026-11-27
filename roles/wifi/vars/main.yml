@@ -1,0 +1,16 @@
+---
+# SHA256 values from AMD's ROCm 7.2 Noble package index.
+wifi_rocm_base_url: https://repo.radeon.com/rocm/apt/7.2
+wifi_rocm_packages:
+  - file: pool/main/r/rocm-core/rocm-core_7.2.0.70200-43~24.04_amd64.deb
+    sha256: 2e00e742653cc2ae271113793e0a1106e6a23d229a2a6f596dc90f5820ac4f46
+  - file: pool/main/r/rocprofiler-register/rocprofiler-register_0.6.0.70200-43~24.04_amd64.deb
+    sha256: 3f2bb2f8af06d06f730f8acaea746b05433e9b1c3bc5f0d6dba085b9c469bd1b
+  - file: pool/main/h/hsa-rocr/hsa-rocr_1.18.0.70200-43~24.04_amd64.deb
+    sha256: 4741b1d34698a426ad9736a675bf9c8456e7239bce5cc03d6a33dbe9dc50776b
+  - file: pool/main/r/rocminfo/rocminfo_1.0.0.70200-43~24.04_amd64.deb
+    sha256: 3ae0dea128f27545e423a0c86101282e487d9e94f7dbb09d7220dd844713de05
+  - file: pool/main/c/comgr/comgr_3.0.0.70200-43~24.04_amd64.deb
+    sha256: fbb1719379fff8b5a8013b3b88a179fe0598d75ff75cf33daa237c78711df3a9
+  - file: pool/main/h/hip-runtime-amd/hip-runtime-amd_7.2.26015.70200-43~24.04_amd64.deb
+    sha256: 6c84126532d302ecc40ab837cc3042e9dd5f72b319f08772127bed7ca6275037

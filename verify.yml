@@ -1,0 +1,11 @@
+---
+- name: Verify the deployed WiFi recovery service with synthetic captures
+  hosts: wifi_recovery
+  become: true
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Run the deployment acceptance tests
+      ansible.builtin.import_role:
+        name: wifi
+        tasks_from: verify.yml

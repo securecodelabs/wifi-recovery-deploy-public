@@ -1,0 +1,144 @@
+---
+- name: Require the supported native host
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['system'] == 'Linux'
+      - ansible_facts['architecture'] == 'x86_64'
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_version'] is version('26.04', '>=')
+      - ansible_facts['service_mgr'] == 'systemd'
+    fail_msg: This deployment targets Ubuntu 26.04 or newer on amd64 with systemd.
+
+- name: Validate service settings
+  ansible.builtin.assert:
+    that:
+      - wifi_service_user is match('^[a-z_][a-z0-9_-]*$')
+      - wifi_service_group is match('^[a-z_][a-z0-9_-]*$')
+      - wifi_service_name is match('^wifi-recovery-[a-z0-9-]+$')
+      - wifi_listen_address is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
+      - wifi_listen_address.split('.') | map('int') | max <= 255
+      - wifi_port | int >= 1
+      - wifi_port | int <= 65535
+      - wifi_cpu is boolean
+      - wifi_install_hip_runtime is boolean
+      - wifi_cpu or wifi_runtime_library_dirs | length > 0
+      - wifi_hip_device | int >= 0
+      - wifi_max_jobs | int >= 1
+      - wifi_max_jobs | int <= 10000
+      - wifi_max_upload_mib | int >= 1
+      - wifi_max_upload_mib | int <= 8
+      - wifi_startup_attempts | int >= 1
+      - wifi_startup_delay | int >= 1
+      - wifi_gpu_pci == '' or wifi_gpu_pci is match('^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$')
+
+- name: Validate paths used in the systemd unit
+  ansible.builtin.assert:
+    that:
+      - item is match('^/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$')
+      - "'..' not in item.split('/')"
+      - "'.' not in item.split('/')"
+    fail_msg: Use absolute paths without spaces, traversal, or systemd specifiers.
+  loop: '{{ [wifi_root, wifi_data_dir, wifi_cache_dir, wifi_runtime_dir] + wifi_runtime_library_dirs }}'
+
+- name: Read the existing service account
+  ansible.builtin.getent:
+    database: passwd
+    key: '{{ wifi_service_user }}'
+
+- name: Keep application data inside the service home
+  ansible.builtin.assert:
+    that:
+      - wifi_root.startswith(ansible_facts['getent_passwd'][wifi_service_user][4] + '/')
+      - wifi_data_dir.startswith(wifi_root + '/')
+      - wifi_cache_dir.startswith(wifi_root + '/')
+      - wifi_data_dir != wifi_cache_dir
+      - not wifi_data_dir.startswith(wifi_cache_dir + '/')
+      - not wifi_cache_dir.startswith(wifi_data_dir + '/')
+      - wifi_runtime_dir.startswith(wifi_root + '/')
+
+- name: Validate artifact pins
+  ansible.builtin.assert:
+    that:
+      - item.version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - item.url is match('^https://')
+      - item.sha256 is match('^[0-9a-f]{64}$')
+  loop:
+    - {version: '{{ wifi_api_version }}', url: '{{ wifi_api_url }}', sha256: '{{ wifi_api_sha256 }}'}
+    - {version: '{{ wifi_client_version }}', url: '{{ wifi_client_url }}', sha256: '{{ wifi_client_sha256 }}'}
+    - {version: '{{ wifi_engine_version }}', url: '{{ wifi_engine_url }}', sha256: '{{ wifi_engine_sha256 }}'}
+  loop_control:
+    label: '{{ item.version }}'
+
+- name: Derive the immutable release identity
+  ansible.builtin.set_fact:
+    wifi_release_id: >-
+      api-{{ wifi_api_version }}-client-{{ wifi_client_version }}-gpu-{{ wifi_engine_version }}-{{
+      ((wifi_api_sha256 + wifi_client_sha256 + wifi_engine_sha256) | hash('sha256'))[:16] }}
+    wifi_unit_path: '/etc/systemd/system/{{ wifi_service_name }}.service'
+    wifi_listen_socket: '{{ wifi_listen_address }}:{{ wifi_port }}'
+    wifi_health_url: >-
+      http://{{ '127.0.0.1' if wifi_listen_address == '0.0.0.0' else wifi_listen_address }}:{{ wifi_port }}
+
+- name: Set release and runtime paths
+  ansible.builtin.set_fact:
+    wifi_release_dir: '{{ wifi_root }}/releases/{{ wifi_release_id }}'
+    wifi_runtime_environment:
+      LD_LIBRARY_PATH: "{{ wifi_runtime_library_dirs | join(':') }}"
+      XDG_CACHE_HOME: '{{ wifi_cache_dir }}'
+      AMD_COMGR_CACHE_DIR: '{{ wifi_cache_dir }}/comgr'
+      HIP_CACHE_DIR: '{{ wifi_cache_dir }}/hip'
+
+- name: Inspect existing managed paths without following links
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    follow: false
+  loop:
+    - '{{ wifi_root }}'
+    - '{{ wifi_data_dir }}'
+    - '{{ wifi_cache_dir }}'
+    - '{{ wifi_root }}/releases'
+    - '{{ wifi_release_dir }}'
+    - '{{ wifi_runtime_dir }}'
+  register: wifi_managed_paths
+
+- name: Reject redirected managed directories
+  ansible.builtin.assert:
+    that:
+      - not item.stat.exists or (item.stat.isdir and not item.stat.islnk)
+    fail_msg: Managed storage paths must be ordinary directories, not symlinks.
+  loop: '{{ wifi_managed_paths.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+
+- name: Read existing GPU access groups
+  ansible.builtin.getent:
+    database: group
+  when: not wifi_cpu
+
+- name: Grant the service account access to existing GPU device groups
+  ansible.builtin.user:
+    name: '{{ wifi_service_user }}'
+    groups: "{{ ['render', 'video'] | intersect(ansible_facts['getent_group'].keys() | list) }}"
+    append: true
+  when: not wifi_cpu
+  notify: Refresh GPU access session
+
+- name: Refresh SSH sessions after GPU group membership changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Inspect externally managed HIP runtime paths
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop: '{{ wifi_runtime_library_dirs }}'
+  when: not wifi_cpu and not wifi_install_hip_runtime
+  register: wifi_runtime_paths
+
+- name: Require the configured HIP runtime
+  ansible.builtin.assert:
+    that:
+      - item.stat.isdir | default(false)
+    fail_msg: Install the compatible HIP runtime first or set its existing library directories.
+  loop: '{{ wifi_runtime_paths.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+  when: not wifi_cpu and not wifi_install_hip_runtime
