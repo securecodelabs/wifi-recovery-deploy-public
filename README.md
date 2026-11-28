@@ -1,4 +1,4 @@
-# WiFi recovery deployment
+# wifi-recovery-deploy-public
 
 Deploy the public WiFi recovery API, CLI and GPU engine directly onto an existing
 Ubuntu amd64 host with Ansible and systemd. No image build is required.
@@ -30,6 +30,8 @@ library paths in `wifi_runtime_library_dirs`, for example `[/opt/rocm/lib]`.
 ## Deploy
 
 ```sh
+git clone https://github.com/securecodelabs/wifi-recovery-deploy-public.git
+cd wifi-recovery-deploy-public
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
