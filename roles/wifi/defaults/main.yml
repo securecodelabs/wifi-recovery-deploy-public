@@ -44,10 +44,10 @@ wifi_engine_version: '0.18.0'
 wifi_engine_url: >-
   https://github.com/securecodelabs/wifi-gpu-public/releases/download/v0.18.0/wifi-gpu-v0.18.0-linux-amd64.tar.gz
 wifi_engine_sha256: '7017dbdecc81778c1afe1f3b6e525516abd5e4f9a4a2fe92768b8d472d9bfa5c'
-wifi_wordlists_version: '0.8.0'
+wifi_wordlists_version: '0.8.1'
 wifi_wordlists_url: >-
-  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.8.0/wifi-wordlists-linux-amd64
-wifi_wordlists_sha256: '2b27c7d87e25e53873f65e1ea16252d868967f65e61f8697d4ca45d9cd2d5413'
+  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.8.1/wifi-wordlists-linux-amd64
+wifi_wordlists_sha256: '1e452051b2360912cd14d3a355d1a58a0bb2bf051de4f5c0edb2d49bd9c2a39a'
 wifi_catalog_url: >-
-  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.8.0/catalog.toml
+  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.8.1/catalog.toml
 wifi_catalog_sha256: '11d3eee3827dc43498e9c0a864bdb215afdee4bc97b8f42a92621ae121f91a18'
