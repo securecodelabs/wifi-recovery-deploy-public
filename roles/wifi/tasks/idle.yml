@@ -1,0 +1,72 @@
+---
+- name: Read the service state before any host mutation
+  ansible.builtin.command:
+    argv: [systemctl, is-active, '{{ wifi_service_name }}.service']
+  changed_when: false
+  failed_when: false
+  register: wifi_guard_active
+
+- name: Read the active unit before any host mutation
+  ansible.builtin.slurp:
+    src: '{{ wifi_unit_path }}'
+  when: wifi_guard_active.stdout == 'active'
+  register: wifi_guard_unit
+
+- name: Discover the currently managed listener before changing configuration
+  ansible.builtin.set_fact:
+    wifi_previous_sockets: >-
+      {{ (wifi_guard_unit.content | default('') | b64decode)
+      | regex_findall('--listen ([0-9.]+:[0-9]+)') }}
+  when: wifi_guard_active.stdout == 'active'
+
+- name: Require a recognizable listener for active-job checks
+  ansible.builtin.assert:
+    that: wifi_previous_sockets | length == 1
+    fail_msg: The active unit is not recognized; inspect it before replacing it.
+  when: wifi_guard_active.stdout == 'active'
+
+- name: Use the existing listener for active-job checks
+  ansible.builtin.set_fact:
+    wifi_previous_health_url: "http://{{ wifi_previous_sockets[0] | regex_replace('^0[.]0[.]0[.]0:', '127.0.0.1:') }}"
+  when: wifi_guard_active.stdout == 'active'
+
+- name: Read existing jobs before a service change
+  ansible.builtin.uri:
+    url: '{{ wifi_previous_health_url }}/v2/jobs?limit=100&offset=0'
+    return_content: true
+    timeout: 10
+  when: wifi_guard_active.stdout == 'active'
+  register: wifi_first_jobs
+
+- name: Read any further job pages
+  ansible.builtin.uri:
+    url: '{{ wifi_previous_health_url }}/v2/jobs?limit=100&offset={{ item }}'
+    return_content: true
+    timeout: 10
+  loop: "{{ range(100, wifi_first_jobs.json.total | default(0) | int, 100) | list }}"
+  when: wifi_guard_active.stdout == 'active'
+  register: wifi_more_jobs
+
+- name: Refuse an upgrade while jobs are active
+  ansible.builtin.assert:
+    that:
+      - >-
+        (wifi_first_jobs.json.jobs +
+        (wifi_more_jobs.results | map(attribute='json.jobs') | flatten))
+        | selectattr('state', 'in', ['queued', 'running', 'stopping']) | list | length == 0
+    fail_msg: Stop or finish active jobs before deploying a changed service.
+  when: wifi_guard_active.stdout == 'active'
+
+- name: Read the current library operation
+  ansible.builtin.uri:
+    url: '{{ wifi_previous_health_url }}/v2/library/task'
+    return_content: true
+    timeout: 10
+  when: wifi_guard_active.stdout == 'active'
+  register: wifi_guard_library
+
+- name: Refuse changes while the library is busy
+  ansible.builtin.assert:
+    that: wifi_guard_library.json.state | default('idle') != 'running'
+    fail_msg: Finish or cancel the library operation before deployment.
+  when: wifi_guard_active.stdout == 'active'

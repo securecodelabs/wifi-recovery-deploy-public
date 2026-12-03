@@ -9,7 +9,7 @@ from acceptance import PASSWORD, synthetic_capture, validate_result
 class ResultValidationTests(unittest.TestCase):
     def setUp(self):
         self.result = {
-            "contract": 1, "job_id": "fixture", "state": "recovered",
+            "contract": 2, "job_id": "fixture", "state": "recovered",
             "engine_result": {"matches": [{"verified": True, "password_hex": PASSWORD.hex()}]},
         }
 
@@ -17,7 +17,7 @@ class ResultValidationTests(unittest.TestCase):
         validate_result(self.result, "fixture")
 
     def test_rejects_wrong_identity_state_and_contract(self):
-        for field, value in (("job_id", "other"), ("state", "failed"), ("contract", 2)):
+        for field, value in (("job_id", "other"), ("state", "failed"), ("contract", 1)):
             with self.subTest(field=field):
                 result = copy.deepcopy(self.result)
                 result[field] = value

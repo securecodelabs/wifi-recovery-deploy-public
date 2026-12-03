@@ -2,6 +2,9 @@
 - name: Check the host and deployment configuration
   ansible.builtin.import_tasks: preflight.yml
 
+- name: Require idle recovery and library before any host mutation
+  ansible.builtin.import_tasks: idle.yml
+
 - name: Install native application dependencies before checking executables
   ansible.builtin.import_tasks: dependencies.yml
 
@@ -11,6 +14,9 @@
 - name: Prepare the pinned native HIP runtime
   ansible.builtin.import_tasks: runtime.yml
   when: not wifi_cpu and wifi_install_hip_runtime
+
+- name: Validate staged executables with their selected runtime
+  ansible.builtin.import_tasks: validate.yml
 
 - name: Activate the service with rollback on startup failure
   ansible.builtin.import_tasks: activate.yml

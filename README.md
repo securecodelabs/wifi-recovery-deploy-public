@@ -1,12 +1,14 @@
 # wifi-recovery-deploy-public
 
+Version **0.1.0**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
+
 Deploy the public WiFi recovery API, CLI and GPU engine directly onto an existing
 Ubuntu amd64 host with Ansible and systemd. No image build is required.
 
-The initial pins are API **0.1.1**, CLI **0.1.1**, engine **0.17.2**, and AMD ROCm
-userspace **7.2.0**. Application artifacts and AMD packages are checked against
-explicit SHA256 values before use. The GPU driver and any existing GPU tuning
-remain host prerequisites.
+This release deploys the matched v2 API/client/engine, wordlist helper and catalog.
+Application URLs and SHA-256 pins identify immutable published assets. Override
+the complete version/URL/checksum set together when selecting another release.
+AMD ROCm userspace packages remain checksum-pinned. The host driver is a prerequisite.
 
 ## Requirements
 
@@ -66,11 +68,11 @@ The default root is `/home/wifi-service/wifi-suite`:
 
 | Path | Purpose |
 | --- | --- |
-| `releases/<versions-and-content-hash>/` | API, CLI, engine and bundled kernels |
+| `releases/<versions-and-content-hash>/` | API, CLI, engine/kernels, wordlist helper and catalog |
 | `current` | Symlink to the selected release |
-| `data/` | Persistent database, uploaded captures, checkpoints and results |
+| `data-v2/` | Persistent database, uploaded captures, checkpoints and results |
 | `cache/` | Writable GPU/compiler cache |
-| `runtime/` | Pinned AMD userspace libraries |
+| `runtime/` | Separate directory per AMD package-pin set |
 | `downloads/` | Checksum-verified source artifacts |
 | `verification/` | Synthetic deployment test runner |
 
@@ -85,7 +87,7 @@ sudo journalctl -u wifi-recovery-api -n 100 --no-pager
 ~/wifi-suite/current/bin/wifi-recovery-client --server http://127.0.0.1:8080 info
 ```
 
-Back up the entire `data/` directory while the service is stopped. A live copy of
+Back up the entire `data-v2/` directory while the service is stopped. A live copy of
 only `jobs.sqlite3` can omit WAL transactions. Keep backups private; they contain
 captures and recovered passwords.
 
@@ -114,11 +116,11 @@ client from submitting a job in the interval after the check.
 
 Change the desired versions, HTTPS URLs and SHA256 pins together in your private
 inventory, then run `deploy.yml` again. Each application set gets a separate
-release directory. Staged executable versions and CPU/HIP self-tests must pass
-before activation. An unchanged deployment does not restart the service.
+release directory. Staged executable versions, engine schema/checkpoint v2,
+compact-mask capability and CPU/HIP self-tests must pass before activation.
+Readiness must report API contract v2. An unchanged deployment does not restart the service.
 
-Changed deployments refuse to activate while the current API reports queued,
-running or stopping jobs. Disconnect job submitters during maintenance. If unit
+The role checks active recovery and library tasks before dependencies, downloads, runtime extraction or account changes, and checks again immediately before activation. Disconnect job submitters during maintenance. If unit
 validation or readiness fails during activation, the role restores the previous
 unit, release link and service enablement/state, then reports failure. On a
 failed first installation it removes the new unit/link. Downloads and persistent
@@ -127,10 +129,9 @@ data are retained for diagnosis.
 This rollback covers service configuration and executables, **not database schema
 migrations**. Take a stopped-service data backup before changing API versions.
 To intentionally return to an older application set, restore its pins and deploy
-again. For a runtime update, use a new runtime directory as well as reviewed
-package pins; do not overwrite a runtime used by the previous deployment.
+again. Runtime directories derive from the complete package pins. A pin change stages a separate runtime; the desired unit selects it. Runtime-only changes trigger activation; rollback restores the old unit and therefore its old runtime path. Never override this with a shared mutable runtime directory.
 
-No GitHub Actions workflows, releases or image-publication pipelines are needed.
+Deployment runs locally and needs no GitHub Actions workflow or container image.
 Testing and deployment run from your controller. The repository uses Apache-2.0;
 downloaded artifacts retain their own licenses and notices.
 
@@ -138,3 +139,20 @@ Sources: [public API](https://github.com/securecodelabs/wifi-recovery-api-public
 [public CLI](https://github.com/securecodelabs/wifi-recovery-client-public),
 [public engine](https://github.com/securecodelabs/wifi-gpu-public),
 [AMD package index](https://repo.radeon.com/rocm/apt/7.2/dists/noble/main/binary-amd64/Packages).
+
+## V2 settings and isolated acceptance
+
+The default storage is `data-v2`, including its managed `wordlists` folder. There is no migration or v1 adapter. Before a first upgrade from v1, confirm old work is idle, stop that service and preserve its old data. The role fails closed if an active service cannot answer the v2 idle checks. Back up data while stopped.
+
+`wifi_batch_size` forwards `--batch-size` (zero keeps the engine default). Other settings include `wifi_cpu_threads`, `wifi_workgroup_size`, `wifi_pbkdf2_chunk_size`, `wifi_progress_interval`, separate hash/mask/kernel limits, per-version wordlist size, and free-disk reserve. The unit passes canonical v2 flags and explicit helper/catalog paths.
+
+```sh
+python tests/acceptance.py local \
+  --api /path/to/wifi-recovery-api --client /path/to/wifi-recovery-client \
+  --engine /path/to/wifi-gpu --wordlists /path/to/wifi-wordlists \
+  --synth /path/to/wifi-capture-synth --converter /path/to/wifi-cap2hashcat
+```
+
+This uses temporary storage, a local synthetic dictionary source and an isolated local server, with no production or external wordlist access. It covers all four modes, Lithuanian preparation, 0–4 digits, native/transliterated passwords, PCAP/PCAPNG conversion, actual recovery, ordered mask files, custom sets, offsets above 2^53, budgets/resume, immutable artifacts, retained versions and readable client output. Add `--gpu-backend opencl --kernel-file /path/to/pbkdf2.cl` for actual GPU override execution on a supported local host.
+
+`tests/test_service_template.py` also checks pre-mutation guard ordering, batch forwarding, runtime-only activation decisions and runs real file/link rollback tasks with an injected failure under temporary storage. It substitutes the systemd/readiness phase; actual service activation still requires the supported target host and is a separate authorized operation.
