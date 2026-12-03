@@ -2,7 +2,7 @@
 wifi_service_user: wifi-service
 wifi_service_group: '{{ wifi_service_user }}'
 wifi_root: '/home/{{ wifi_service_user }}/wifi-suite'
-wifi_data_dir: '{{ wifi_root }}/data'
+wifi_data_dir: '{{ wifi_root }}/data-v2'
 wifi_cache_dir: '{{ wifi_root }}/cache'
 wifi_service_name: wifi-recovery-api
 wifi_listen_address: 127.0.0.1
@@ -11,24 +11,43 @@ wifi_cpu: false
 wifi_hip_device: 0
 wifi_gpu_pci: ''
 wifi_max_jobs: 64
-wifi_max_upload_mib: 8
+wifi_max_hash_bytes: 8388608
+wifi_max_mask_bytes: 1048576
+wifi_max_kernel_bytes: 1048576
+wifi_max_wordlist_bytes: 274877906944
+wifi_free_reserve_bytes: 1073741824
+wifi_batch_size: 0 # zero leaves the engine default
+wifi_cpu_threads: 0
+wifi_workgroup_size: 0
+wifi_pbkdf2_chunk_size: 0
+wifi_progress_interval: 1
 wifi_install_hip_runtime: true
-wifi_runtime_dir: '{{ wifi_root }}/runtime/rocm-7.2.0-43'
+# Changed package pins always get a separate directory; old units retain old runtimes.
+wifi_runtime_dir: "{{ wifi_root }}/runtime/{{ (wifi_rocm_packages | to_json | hash('sha256'))[:16] }}"
 wifi_runtime_library_dirs:
   - '{{ wifi_runtime_dir }}/opt/rocm-7.2.0/lib'
 wifi_startup_attempts: 30
 wifi_startup_delay: 2
 
-# Public releases, pinned by content. Updates are explicit inventory changes.
-wifi_api_version: 0.1.1
+# Checksum-pinned coordinated v2 release assets.
+# Override version, URL and checksum together for a different matched set.
+wifi_api_version: '0.2.0'
 wifi_api_url: >-
-  https://github.com/securecodelabs/wifi-recovery-api-public/releases/download/v0.1.1/wifi-recovery-api-linux-amd64
-wifi_api_sha256: 91332c1cc991176fae6a3c6e03ec2292087a6a396ed7eeeaee52583b3dc19575 # SHA256; gitleaks:allow
-wifi_client_version: 0.1.1
+  https://github.com/securecodelabs/wifi-recovery-api-public/releases/download/v0.2.0/wifi-recovery-api-linux-amd64
+# SHA-256 of the public API executable; this is not an API credential.
+wifi_api_sha256: 'd4dbd881c51ab5ae7de686f93f8ab4f4d2f807a01aedbc30035ce6a7dc35ddb4' # gitleaks:allow
+wifi_client_version: '0.3.0'
 wifi_client_url: >-
-  https://github.com/securecodelabs/wifi-recovery-client-public/releases/download/v0.1.1/wifi-recovery-client-linux-amd64
-wifi_client_sha256: 729c3fd9c23c69dd5cc7f443cfdb68066c5d22038dd37af7be3a6d8d6a4862ae
-wifi_engine_version: 0.17.2
+  https://github.com/securecodelabs/wifi-recovery-client-public/releases/download/v0.3.0/wifi-recovery-client-linux-amd64
+wifi_client_sha256: '4dfd4a0e8ec5d5532bbcd86a44499dfbe68143bf037b3395e45cd3bc56ca4f6a'
+wifi_engine_version: '0.18.0'
 wifi_engine_url: >-
-  https://github.com/securecodelabs/wifi-gpu-public/releases/download/v0.17.2/wifi-gpu-v0.17.2-linux-amd64.tar.gz
-wifi_engine_sha256: 9cb7d3256716195852a8aa89021ff3ff36cb7c03c0720f2b8a8a5b449858b0ec
+  https://github.com/securecodelabs/wifi-gpu-public/releases/download/v0.18.0/wifi-gpu-v0.18.0-linux-amd64.tar.gz
+wifi_engine_sha256: '7017dbdecc81778c1afe1f3b6e525516abd5e4f9a4a2fe92768b8d472d9bfa5c'
+wifi_wordlists_version: '0.8.0'
+wifi_wordlists_url: >-
+  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.8.0/wifi-wordlists-linux-amd64
+wifi_wordlists_sha256: '2b27c7d87e25e53873f65e1ea16252d868967f65e61f8697d4ca45d9cd2d5413'
+wifi_catalog_url: >-
+  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.8.0/catalog.toml
+wifi_catalog_sha256: '11d3eee3827dc43498e9c0a864bdb215afdee4bc97b8f42a92621ae121f91a18'

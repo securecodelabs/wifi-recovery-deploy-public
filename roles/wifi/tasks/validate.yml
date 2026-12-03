@@ -1,0 +1,47 @@
+---
+- name: Check staged executable versions as the service account
+  ansible.builtin.command:
+    argv:
+      - '{{ wifi_release_dir }}/{{ item.path }}'
+      - --version
+  become_user: '{{ wifi_service_user }}'
+  become: true
+  environment: '{{ wifi_runtime_environment }}'
+  changed_when: false
+  failed_when: >-
+    wifi_version_check.rc != 0 or
+    not (wifi_version_check.stdout is search('(^|[^0-9])' + (item.version | regex_escape) + '($|[^0-9])'))
+  loop:
+    - {path: bin/wifi-recovery-api, version: '{{ wifi_api_version }}'}
+    - {path: bin/wifi-recovery-client, version: '{{ wifi_client_version }}'}
+    - {path: bin/wifi-wordlists, version: '{{ wifi_wordlists_version }}'}
+    - {path: engine/bin/wifi-gpu, version: '{{ wifi_engine_version }}'}
+  loop_control:
+    label: '{{ item.path }}'
+  register: wifi_version_check
+
+- name: Verify the staged engine protocol before activation
+  ansible.builtin.command:
+    argv: ['{{ wifi_release_dir }}/engine/bin/wifi-gpu', capabilities, --json]
+  become: true
+  become_user: '{{ wifi_service_user }}'
+  environment: '{{ wifi_runtime_environment }}'
+  changed_when: false
+  register: wifi_staged_protocol
+  failed_when: >-
+    wifi_staged_protocol.rc != 0 or
+    (wifi_staged_protocol.stdout | from_json).schema | default(0) != 2 or
+    (wifi_staged_protocol.stdout | from_json).checkpoint_schema | default(0) != 2 or
+    not ((wifi_staged_protocol.stdout | from_json).mask_repetition | default(false) is sameas true)
+
+- name: Validate the staged helper catalog
+  ansible.builtin.command:
+    argv:
+      - '{{ wifi_release_dir }}/bin/wifi-wordlists'
+      - --config
+      - '{{ wifi_release_dir }}/share/catalog.toml'
+      - --json
+      - check
+  become: true
+  become_user: '{{ wifi_service_user }}'
+  changed_when: false

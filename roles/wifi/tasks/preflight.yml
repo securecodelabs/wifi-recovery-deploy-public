@@ -25,8 +25,19 @@
       - wifi_hip_device | int >= 0
       - wifi_max_jobs | int >= 1
       - wifi_max_jobs | int <= 10000
-      - wifi_max_upload_mib | int >= 1
-      - wifi_max_upload_mib | int <= 8
+      - wifi_max_hash_bytes | int >= 1
+      - wifi_max_hash_bytes | int <= 8388608
+      - wifi_max_mask_bytes | int >= 1
+      - wifi_max_mask_bytes | int <= 1048576
+      - wifi_max_kernel_bytes | int >= 1
+      - wifi_max_kernel_bytes | int <= 1048576
+      - wifi_max_wordlist_bytes | int >= 1
+      - wifi_free_reserve_bytes | int >= 0
+      - wifi_batch_size | int >= 0
+      - wifi_cpu_threads | int >= 0
+      - wifi_workgroup_size | int >= 0
+      - wifi_pbkdf2_chunk_size | int >= 0
+      - wifi_progress_interval | int >= 1
       - wifi_startup_attempts | int >= 1
       - wifi_startup_delay | int >= 1
       - wifi_gpu_pci == '' or wifi_gpu_pci is match('^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$')
@@ -66,14 +77,22 @@
     - {version: '{{ wifi_api_version }}', url: '{{ wifi_api_url }}', sha256: '{{ wifi_api_sha256 }}'}
     - {version: '{{ wifi_client_version }}', url: '{{ wifi_client_url }}', sha256: '{{ wifi_client_sha256 }}'}
     - {version: '{{ wifi_engine_version }}', url: '{{ wifi_engine_url }}', sha256: '{{ wifi_engine_sha256 }}'}
+    - {version: '{{ wifi_wordlists_version }}', url: '{{ wifi_wordlists_url }}', sha256: '{{ wifi_wordlists_sha256 }}'}
   loop_control:
     label: '{{ item.version }}'
+
+- name: Validate the catalog pin
+  ansible.builtin.assert:
+    that:
+      - wifi_catalog_url is match('^https://')
+      - wifi_catalog_sha256 is match('^[0-9a-f]{64}$')
 
 - name: Derive the immutable release identity
   ansible.builtin.set_fact:
     wifi_release_id: >-
       api-{{ wifi_api_version }}-client-{{ wifi_client_version }}-gpu-{{ wifi_engine_version }}-{{
-      ((wifi_api_sha256 + wifi_client_sha256 + wifi_engine_sha256) | hash('sha256'))[:16] }}
+      ((wifi_api_sha256 + wifi_client_sha256 + wifi_engine_sha256
+      + wifi_wordlists_sha256 + wifi_catalog_sha256) | hash('sha256'))[:16] }}
     wifi_unit_path: '/etc/systemd/system/{{ wifi_service_name }}.service'
     wifi_listen_socket: '{{ wifi_listen_address }}:{{ wifi_port }}'
     wifi_health_url: >-
@@ -109,22 +128,6 @@
   loop: '{{ wifi_managed_paths.results }}'
   loop_control:
     label: '{{ item.item }}'
-
-- name: Read existing GPU access groups
-  ansible.builtin.getent:
-    database: group
-  when: not wifi_cpu
-
-- name: Grant the service account access to existing GPU device groups
-  ansible.builtin.user:
-    name: '{{ wifi_service_user }}'
-    groups: "{{ ['render', 'video'] | intersect(ansible_facts['getent_group'].keys() | list) }}"
-    append: true
-  when: not wifi_cpu
-  notify: Refresh GPU access session
-
-- name: Refresh SSH sessions after GPU group membership changes
-  ansible.builtin.meta: flush_handlers
 
 - name: Inspect externally managed HIP runtime paths
   ansible.builtin.stat:

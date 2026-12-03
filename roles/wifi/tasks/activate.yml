@@ -1,4 +1,7 @@
 ---
+- name: Recheck active work immediately before activation
+  ansible.builtin.import_tasks: idle.yml
+
 - name: Inspect the current release link
   ansible.builtin.stat:
     path: '{{ wifi_root }}/current'
@@ -46,56 +49,12 @@
     wifi_activation_needed: >-
       {{ wifi_previous_current.stat.lnk_source | default('') != wifi_release_dir
       or wifi_previous_unit_stat.stat.checksum | default('') != (wifi_unit_contents | hash('sha1'))
-      or wifi_binary_downloads.changed or wifi_engine_unpack.changed }}
-
-- name: Discover the currently managed listener before changing configuration
-  ansible.builtin.set_fact:
-    wifi_previous_sockets: >-
-      {{ (wifi_previous_unit.content | default('') | b64decode)
-      | regex_findall('--listen ([0-9.]+:[0-9]+)') }}
-  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
-
-- name: Require a recognizable listener for active-job checks
-  ansible.builtin.assert:
-    that: wifi_previous_sockets | length == 1
-    fail_msg: The active unit is not recognized; inspect it before replacing it.
-  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
-
-- name: Use the existing listener for active-job checks
-  ansible.builtin.set_fact:
-    wifi_previous_health_url: "http://{{ wifi_previous_sockets[0] | regex_replace('^0[.]0[.]0[.]0:', '127.0.0.1:') }}"
-  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
-
-- name: Read existing jobs before a service change
-  ansible.builtin.uri:
-    url: '{{ wifi_previous_health_url }}/v1/jobs?limit=100&offset=0'
-    return_content: true
-    timeout: 10
-  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
-  register: wifi_first_jobs
-
-- name: Read any further job pages
-  ansible.builtin.uri:
-    url: '{{ wifi_previous_health_url }}/v1/jobs?limit=100&offset={{ item }}'
-    return_content: true
-    timeout: 10
-  loop: "{{ range(100, wifi_first_jobs.json.total | default(0) | int, 100) | list }}"
-  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
-  register: wifi_more_jobs
-
-- name: Refuse an upgrade while jobs are active
-  ansible.builtin.assert:
-    that:
-      - >-
-        (wifi_first_jobs.json.jobs +
-        (wifi_more_jobs.results | map(attribute='json.jobs') | flatten))
-        | selectattr('state', 'in', ['queued', 'running', 'stopping']) | list | length == 0
-    fail_msg: Stop or finish active jobs before deploying a changed service.
-  when: wifi_activation_needed and wifi_previous_active.stdout == 'active'
+      or wifi_binary_downloads.changed or wifi_catalog_download.changed or wifi_engine_unpack.changed
+      or wifi_runtime_changed | default(false) }}
 
 - name: Validate CPU execution before activation
   ansible.builtin.command:
-    argv: ['{{ wifi_release_dir }}/engine/bin/wifi-gpu', selftest, --cpu-only]
+    argv: ['{{ wifi_release_dir }}/engine/bin/wifi-gpu', selftest, --backend, cpu]
   become_user: '{{ wifi_service_user }}'
   become: true
   environment: '{{ wifi_runtime_environment }}'
@@ -109,7 +68,7 @@
       - selftest
       - --backend
       - hip
-      - --device
+      - --device-index
       - '{{ wifi_hip_device | string }}'
   become_user: '{{ wifi_service_user }}'
   become: true
@@ -159,6 +118,7 @@
       until:
         - wifi_ready.status | default(0) == 200
         - wifi_ready.json.ready | default(false)
+        - wifi_ready.json.contract | default(0) == 2
         - wifi_ready.json.version | default('') == wifi_api_version
         - wifi_ready.json.engine_version | default('') == wifi_engine_version
         - wifi_ready.json.backend | default('') == ('cpu' if wifi_cpu else 'hip')

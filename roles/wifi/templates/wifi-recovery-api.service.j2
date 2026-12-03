@@ -13,12 +13,31 @@ ExecStart={{ wifi_root }}/current/bin/wifi-recovery-api \
     --listen {{ wifi_listen_socket }} \
     --data-dir {{ wifi_data_dir }} \
     --engine {{ wifi_root }}/current/engine/bin/wifi-gpu \
+    --wordlists {{ wifi_root }}/current/bin/wifi-wordlists \
+    --wordlists-config {{ wifi_root }}/current/share/catalog.toml \
     --max-jobs {{ wifi_max_jobs }} \
-    --max-upload-mib {{ wifi_max_upload_mib }} \
+    --max-hash-bytes {{ wifi_max_hash_bytes }} \
+    --max-mask-bytes {{ wifi_max_mask_bytes }} \
+    --max-kernel-bytes {{ wifi_max_kernel_bytes }} \
+    --max-wordlist-bytes {{ wifi_max_wordlist_bytes }} \
+    --free-reserve-bytes {{ wifi_free_reserve_bytes }} \
+    --progress-interval {{ wifi_progress_interval }} \
+{% if wifi_batch_size | int > 0 %}
+    --batch-size {{ wifi_batch_size }} \
+{% endif %}
 {% if wifi_cpu %}
-    --cpu
+{% if wifi_cpu_threads | int > 0 %}
+    --cpu-threads {{ wifi_cpu_threads }} \
+{% endif %}
+    --backend cpu
 {% else %}
-    --hip-device {{ wifi_hip_device }}{{ (' --gpu-pci ' + wifi_gpu_pci) if wifi_gpu_pci else '' }}
+{% if wifi_workgroup_size | int > 0 %}
+    --workgroup-size {{ wifi_workgroup_size }} \
+{% endif %}
+{% if wifi_pbkdf2_chunk_size | int > 0 %}
+    --pbkdf2-chunk-size {{ wifi_pbkdf2_chunk_size }} \
+{% endif %}
+    --backend hip --device-index {{ wifi_hip_device }}{{ (' --gpu-pci ' + wifi_gpu_pci) if wifi_gpu_pci else '' }}
 {% endif %}
 Environment="HOME={{ ansible_facts['getent_passwd'][wifi_service_user][4] }}"
 Environment="XDG_CACHE_HOME={{ wifi_cache_dir }}"

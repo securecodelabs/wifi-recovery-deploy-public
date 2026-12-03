@@ -12,6 +12,7 @@
       - '{{ wifi_root }}/downloads/{{ wifi_package.sha256 }}.deb'
       - '{{ wifi_runtime_dir }}'
     creates: '{{ wifi_runtime_dir }}/.{{ wifi_package.sha256 }}'
+  register: wifi_package_extract
   become: true
   become_user: '{{ wifi_service_user }}'
 
@@ -23,3 +24,7 @@
     group: '{{ wifi_service_group }}'
     mode: '0600'
   when: not wifi_package_marker.stat.exists
+
+- name: Include repaired runtime contents in activation decisions
+  ansible.builtin.set_fact:
+    wifi_runtime_changed: '{{ wifi_runtime_changed | default(false) or wifi_package_extract.changed }}'

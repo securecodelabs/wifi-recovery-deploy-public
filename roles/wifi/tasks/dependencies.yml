@@ -15,3 +15,19 @@
     state: present
     update_cache: true
     cache_valid_time: 86400
+
+- name: Read existing GPU access groups
+  ansible.builtin.getent:
+    database: group
+  when: not wifi_cpu
+
+- name: Grant the service account access to existing GPU device groups
+  ansible.builtin.user:
+    name: '{{ wifi_service_user }}'
+    groups: "{{ ['render', 'video'] | intersect(ansible_facts['getent_group'].keys() | list) }}"
+    append: true
+  when: not wifi_cpu
+  notify: Refresh GPU access session
+
+- name: Refresh SSH sessions after GPU group membership changes
+  ansible.builtin.meta: flush_handlers

@@ -12,6 +12,7 @@
     - '{{ wifi_root }}/releases'
     - '{{ wifi_release_dir }}'
     - '{{ wifi_release_dir }}/bin'
+    - '{{ wifi_release_dir }}/share'
     - '{{ wifi_release_dir }}/engine'
     - '{{ wifi_data_dir }}'
     - '{{ wifi_cache_dir }}'
@@ -34,9 +35,23 @@
     - name: wifi-recovery-client
       url: '{{ wifi_client_url }}'
       sha256: '{{ wifi_client_sha256 }}'
+    - name: wifi-wordlists
+      url: '{{ wifi_wordlists_url }}'
+      sha256: '{{ wifi_wordlists_sha256 }}'
   loop_control:
     label: '{{ item.name }}'
   register: wifi_binary_downloads
+
+- name: Download the checksum-pinned wordlist catalog
+  ansible.builtin.get_url:
+    url: '{{ wifi_catalog_url }}'
+    dest: '{{ wifi_release_dir }}/share/catalog.toml'
+    checksum: 'sha256:{{ wifi_catalog_sha256 }}'
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+    mode: '0600'
+    timeout: 60
+  register: wifi_catalog_download
 
 - name: Download the checksum-pinned engine archive
   ansible.builtin.get_url:
@@ -56,23 +71,3 @@
     owner: '{{ wifi_service_user }}'
     group: '{{ wifi_service_group }}'
   register: wifi_engine_unpack
-
-- name: Check staged executable versions as the service account
-  ansible.builtin.command:
-    argv:
-      - '{{ wifi_release_dir }}/{{ item.path }}'
-      - --version
-  become_user: '{{ wifi_service_user }}'
-  become: true
-  environment: '{{ wifi_runtime_environment }}'
-  changed_when: false
-  failed_when: >-
-    wifi_version_check.rc != 0 or
-    not (wifi_version_check.stdout is search('(^|[^0-9])' + (item.version | regex_escape) + '($|[^0-9])'))
-  loop:
-    - {path: bin/wifi-recovery-api, version: '{{ wifi_api_version }}'}
-    - {path: bin/wifi-recovery-client, version: '{{ wifi_client_version }}'}
-    - {path: engine/bin/wifi-gpu, version: '{{ wifi_engine_version }}'}
-  loop_control:
-    label: '{{ item.path }}'
-  register: wifi_version_check

@@ -6,7 +6,7 @@ wifi_recovery:
       ansible_user: wifi-service
   vars:
     wifi_root: /home/wifi-service/wifi-suite
-    wifi_data_dir: /home/wifi-service/wifi-suite/data
+    wifi_data_dir: /home/wifi-service/wifi-suite/data-v2
     wifi_listen_address: 127.0.0.1
     wifi_port: 8080
     wifi_gpu_pci: '0000:01:00.0'
