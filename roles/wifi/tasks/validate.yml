@@ -45,3 +45,6 @@
   become: true
   become_user: '{{ wifi_service_user }}'
   changed_when: false
+
+- name: Validate actual helper preparation before activation
+  ansible.builtin.import_tasks: helper-smoke.yml

@@ -31,15 +31,15 @@ wifi_startup_delay: 2
 
 # Checksum-pinned coordinated v2 release assets.
 # Override version, URL and checksum together for a different matched set.
-wifi_api_version: '0.2.0'
+wifi_api_version: '0.2.1'
 wifi_api_url: >-
-  https://github.com/securecodelabs/wifi-recovery-api-public/releases/download/v0.2.0/wifi-recovery-api-linux-amd64
+  https://github.com/securecodelabs/wifi-recovery-api-public/releases/download/v0.2.1/wifi-recovery-api-linux-amd64
 # SHA-256 of the public API executable; this is not an API credential.
-wifi_api_sha256: 'd4dbd881c51ab5ae7de686f93f8ab4f4d2f807a01aedbc30035ce6a7dc35ddb4' # gitleaks:allow
-wifi_client_version: '0.3.0'
+wifi_api_sha256: '6f74c2dda9eb6e1d25f265dd180e24c994ea993794fbd0af3d69972ad95fa024' # gitleaks:allow
+wifi_client_version: '0.3.1'
 wifi_client_url: >-
-  https://github.com/securecodelabs/wifi-recovery-client-public/releases/download/v0.3.0/wifi-recovery-client-linux-amd64
-wifi_client_sha256: '4dfd4a0e8ec5d5532bbcd86a44499dfbe68143bf037b3395e45cd3bc56ca4f6a'
+  https://github.com/securecodelabs/wifi-recovery-client-public/releases/download/v0.3.1/wifi-recovery-client-linux-amd64
+wifi_client_sha256: '4408e3aca388a9593ded70055533ff4ecb270677844a6c5cd42f1046eada90a1'
 wifi_engine_version: '0.18.0'
 wifi_engine_url: >-
   https://github.com/securecodelabs/wifi-gpu-public/releases/download/v0.18.0/wifi-gpu-v0.18.0-linux-amd64.tar.gz

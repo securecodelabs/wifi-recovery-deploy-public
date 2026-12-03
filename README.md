@@ -1,6 +1,6 @@
 # wifi-recovery-deploy-public
 
-Version **0.1.1**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
+Version **0.1.2**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
 
 Deploy the public WiFi recovery API, CLI and GPU engine directly onto an existing
 Ubuntu amd64 host with Ansible and systemd. No image build is required.
@@ -122,6 +122,10 @@ Change the desired versions, HTTPS URLs and SHA256 pins together in your private
 inventory, then run `deploy.yml` again. Each application set gets a separate
 release directory. Staged executable versions, engine schema/checkpoint v2,
 compact-mask capability and CPU/HIP self-tests must pass before activation.
+The staged wordlist helper must also prepare and export a small synthetic
+Lithuanian wordlist as the service account, with verified casing and
+transliteration. Its temporary storage is removed on success or failure; the
+managed library is not used. A failed preparation prevents activation.
 Readiness must report API contract v2. An unchanged deployment does not restart the service.
 
 The role checks active recovery and library tasks before dependencies, downloads, runtime extraction or account changes, and checks again immediately before activation. Disconnect job submitters during maintenance. If unit

@@ -1,0 +1,65 @@
+---
+- name: Exercise staged wordlist preparation in isolated storage
+  become: true
+  become_user: '{{ wifi_service_user }}'
+  environment: '{{ wifi_runtime_environment }}'
+  block:
+    - name: Create temporary helper verification storage
+      ansible.builtin.tempfile:
+        state: directory
+        path: '{{ wifi_root }}'
+        prefix: .wordlists-smoke-
+      register: wifi_helper_smoke
+      changed_when: false
+
+    - name: Write synthetic Lithuanian input
+      ansible.builtin.copy:
+        content: "Žąsis\n"
+        dest: '{{ wifi_helper_smoke.path }}/input.txt'
+        mode: '0600'
+      changed_when: false
+
+    - name: Prepare and export explicit word variants as the service account
+      ansible.builtin.command:
+        argv:
+          - '{{ wifi_release_dir }}/bin/wifi-wordlists'
+          - --config
+          - '{{ wifi_release_dir }}/share/catalog.toml'
+          - --storage-dir
+          - '{{ wifi_helper_smoke.path }}/library'
+          - --json
+          - prepare
+          - --file
+          - '{{ wifi_helper_smoke.path }}/input.txt'
+          - --license
+          - synthetic-deployment-test
+          - --case
+          - lower,upper
+          - --transliteration
+          - both
+          - --output
+          - '{{ wifi_helper_smoke.path }}/words.txt'
+          - --manifest
+          - '{{ wifi_helper_smoke.path }}/manifest.json'
+      changed_when: false
+
+    - name: Read prepared word variants
+      ansible.builtin.slurp:
+        src: '{{ wifi_helper_smoke.path }}/words.txt'
+      register: wifi_helper_words
+
+    - name: Require correct casing and Lithuanian transliteration
+      ansible.builtin.assert:
+        that:
+          - >-
+            (wifi_helper_words.content | b64decode).splitlines() | sort(case_sensitive=true) ==
+            ['ZASIS', 'zasis', 'ŽĄSIS', 'žąsis'] | sort(case_sensitive=true)
+        fail_msg: The staged helper did not produce the expected synthetic word variants.
+
+  always:
+    - name: Remove temporary helper verification storage
+      ansible.builtin.file:
+        path: '{{ wifi_helper_smoke.path }}'
+        state: absent
+      when: wifi_helper_smoke.path is defined
+      changed_when: false
