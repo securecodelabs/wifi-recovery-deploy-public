@@ -1,6 +1,6 @@
 # wifi-recovery-deploy-public
 
-Version **0.1.0**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
+Version **0.1.1**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
 
 Deploy the public WiFi recovery API, CLI and GPU engine directly onto an existing
 Ubuntu amd64 host with Ansible and systemd. No image build is required.
@@ -9,6 +9,10 @@ This release deploys the matched v2 API/client/engine, wordlist helper and catal
 Application URLs and SHA-256 pins identify immutable published assets. Override
 the complete version/URL/checksum set together when selecting another release.
 AMD ROCm userspace packages remain checksum-pinned. The host driver is a prerequisite.
+
+Version 0.1.1 selects helper 0.8.1, which fixes Linux preparation on CPUs without
+AVX. Existing v2 data stays in place during this patch upgrade; only a first
+v1-to-v2 transition requires fresh storage and the stopped-service backup below.
 
 ## Requirements
 
