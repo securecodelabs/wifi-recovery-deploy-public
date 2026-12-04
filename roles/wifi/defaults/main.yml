@@ -32,11 +32,11 @@ wifi_startup_delay: 2
 
 # Checksum-pinned coordinated v2 release assets.
 # Override version, URL and checksum together for a different matched set.
-wifi_api_version: '0.3.0'
+wifi_api_version: '0.3.1'
 wifi_api_url: >-
-  https://github.com/securecodelabs/wifi-recovery-api-public/releases/download/v0.3.0/wifi-recovery-api-linux-amd64
+  https://github.com/securecodelabs/wifi-recovery-api-public/releases/download/v0.3.1/wifi-recovery-api-linux-amd64
 # SHA-256 of the public API executable; this is not an API credential.
-wifi_api_sha256: '9e3a9069738fb2c89c0daabe8a9ce14240eb4ca83e28e78184043d26a0e52db8' # gitleaks:allow
+wifi_api_sha256: 'c11ee3f6db7e8e6edcfa64f8a5908bb9aa0e91be82f8aabc224faed098e572a4' # gitleaks:allow
 wifi_client_version: '0.4.0'
 wifi_client_url: >-
   https://github.com/securecodelabs/wifi-recovery-client-public/releases/download/v0.4.0/wifi-recovery-client-linux-amd64
