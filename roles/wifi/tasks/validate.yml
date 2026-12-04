@@ -14,6 +14,7 @@
   loop:
     - {path: bin/wifi-recovery-api, version: '{{ wifi_api_version }}'}
     - {path: bin/wifi-recovery-client, version: '{{ wifi_client_version }}'}
+    - {path: bin/wifi-cap2hashcat, version: '{{ wifi_converter_version }}'}
     - {path: bin/wifi-wordlists, version: '{{ wifi_wordlists_version }}'}
     - {path: engine/bin/wifi-gpu, version: '{{ wifi_engine_version }}'}
   loop_control:
@@ -48,3 +49,6 @@
 
 - name: Validate actual helper preparation before activation
   ansible.builtin.import_tasks: helper-smoke.yml
+
+- name: Validate capture conversion before activation
+  ansible.builtin.import_tasks: converter-smoke.yml

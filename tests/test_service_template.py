@@ -56,7 +56,7 @@ class ServiceTemplateTests(unittest.TestCase):
         facts = {"wifi_previous_current": {"stat": {"lnk_source": "/release"}}, "wifi_release_dir": "/release",
                      "wifi_previous_unit_stat": {"stat": {"checksum": hashlib.sha1(b"old runtime").hexdigest()}},
                      "wifi_unit_contents": "new runtime", "wifi_binary_downloads": {"changed": False},
-                     "wifi_engine_unpack": {"changed": False}, "wifi_catalog_download": {"changed": False}}
+                     "wifi_converter_unpack": {"changed": False}, "wifi_engine_unpack": {"changed": False}, "wifi_catalog_download": {"changed": False}}
         self.assertEqual(environment.from_string(expression).render(**facts).strip(), "True")
         facts["wifi_unit_contents"] = "old runtime"
         self.assertEqual(environment.from_string(expression).render(**facts).strip(), "False")
@@ -112,7 +112,7 @@ class ServiceTemplateTests(unittest.TestCase):
                 text = template.render(
                     wifi_service_user="worker", wifi_service_group="worker", wifi_root="/home/worker/suite",
                     wifi_listen_socket="127.0.0.1:8080", wifi_data_dir="/home/worker/suite/data",
-                    wifi_max_jobs=64, wifi_max_hash_bytes=8388608, wifi_cpu=cpu, wifi_hip_device=0,
+                    wifi_max_jobs=64, wifi_max_hash_bytes=8388608, wifi_max_capture_bytes=67108864, wifi_cpu=cpu, wifi_hip_device=0,
                     wifi_max_mask_bytes=1048576, wifi_max_kernel_bytes=1048576,
                     wifi_max_wordlist_bytes=104857600, wifi_free_reserve_bytes=1048576,
                     wifi_batch_size=16, wifi_cpu_threads=2, wifi_workgroup_size=64,
@@ -130,6 +130,8 @@ class ServiceTemplateTests(unittest.TestCase):
                 self.assertEqual("--device-index" in args, not cpu)
                 self.assertEqual(args[args.index("--batch-size") + 1], "16")
                 self.assertEqual(args[args.index("--progress-interval") + 1], "3")
+                self.assertIn("--converter", args)
+                self.assertEqual(args[args.index("--max-capture-bytes") + 1], "67108864")
                 self.assertIn("--wordlists", args)
                 self.assertIn("--wordlists-config", args)
                 self.assertNotIn("--max-upload-mib", args)

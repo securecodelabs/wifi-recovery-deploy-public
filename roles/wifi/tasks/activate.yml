@@ -49,7 +49,8 @@
     wifi_activation_needed: >-
       {{ wifi_previous_current.stat.lnk_source | default('') != wifi_release_dir
       or wifi_previous_unit_stat.stat.checksum | default('') != (wifi_unit_contents | hash('sha1'))
-      or wifi_binary_downloads.changed or wifi_catalog_download.changed or wifi_engine_unpack.changed
+      or wifi_binary_downloads.changed or wifi_catalog_download.changed
+      or wifi_converter_unpack.changed or wifi_engine_unpack.changed
       or wifi_runtime_changed | default(false) }}
 
 - name: Validate CPU execution before activation
@@ -120,6 +121,7 @@
         - wifi_ready.json.ready | default(false)
         - wifi_ready.json.contract | default(0) == 2
         - wifi_ready.json.version | default('') == wifi_api_version
+        - wifi_ready.json.converter_version | default('') == wifi_converter_version
         - wifi_ready.json.engine_version | default('') == wifi_engine_version
         - wifi_ready.json.backend | default('') == ('cpu' if wifi_cpu else 'hip')
       retries: '{{ wifi_startup_attempts }}'

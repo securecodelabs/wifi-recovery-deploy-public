@@ -71,3 +71,23 @@
     owner: '{{ wifi_service_user }}'
     group: '{{ wifi_service_group }}'
   register: wifi_engine_unpack
+
+- name: Download the checksum-pinned converter archive
+  ansible.builtin.get_url:
+    url: '{{ wifi_converter_url }}'
+    dest: '{{ wifi_root }}/downloads/{{ wifi_converter_sha256 }}.tar.gz'
+    checksum: 'sha256:{{ wifi_converter_sha256 }}'
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+    mode: '0600'
+    timeout: 60
+
+- name: Install only the converter executable from the verified archive
+  ansible.builtin.unarchive:
+    src: '{{ wifi_root }}/downloads/{{ wifi_converter_sha256 }}.tar.gz'
+    dest: '{{ wifi_release_dir }}'
+    include: [bin/wifi-cap2hashcat]
+    remote_src: true
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+  register: wifi_converter_unpack
