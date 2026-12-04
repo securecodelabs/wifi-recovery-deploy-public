@@ -1,6 +1,6 @@
 # wifi-recovery-deploy-public
 
-Version **0.1.2**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
+Version **0.2.0**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
 
 Deploy the public WiFi recovery API, CLI and GPU engine directly onto an existing
 Ubuntu amd64 host with Ansible and systemd. No image build is required.
@@ -152,7 +152,7 @@ Sources: [public API](https://github.com/securecodelabs/wifi-recovery-api-public
 
 The default storage is `data-v2`, including its managed `wordlists` folder. There is no migration or v1 adapter. Before a first upgrade from v1, confirm old work is idle, stop that service and preserve its old data. The role fails closed if an active service cannot answer the v2 idle checks. Back up data while stopped.
 
-`wifi_batch_size` forwards `--batch-size` (zero keeps the engine default). Other settings include `wifi_cpu_threads`, `wifi_workgroup_size`, `wifi_pbkdf2_chunk_size`, `wifi_progress_interval`, separate hash/mask/kernel limits, per-version wordlist size, and free-disk reserve. The unit passes canonical v2 flags and explicit helper/catalog paths.
+`wifi_batch_size` forwards `--batch-size` (zero keeps the engine default). Other settings include `wifi_cpu_threads`, `wifi_workgroup_size`, `wifi_pbkdf2_chunk_size`, `wifi_progress_interval`, separate capture/hash/mask/kernel limits, per-version wordlist size, and free-disk reserve. The unit passes canonical v2 flags and explicit converter/helper/catalog paths.
 
 ```sh
 python tests/acceptance.py local \
@@ -164,3 +164,13 @@ python tests/acceptance.py local \
 This uses temporary storage, a local synthetic dictionary source and an isolated local server, with no production or external wordlist access. It covers all four modes, Lithuanian preparation, 0–4 digits, native/transliterated passwords, PCAP/PCAPNG conversion, actual recovery, ordered mask files, custom sets, offsets above 2^53, budgets/resume, immutable artifacts, retained versions and readable client output. Add `--gpu-backend opencl --kernel-file /path/to/pbkdf2.cl` for actual GPU override execution on a supported local host.
 
 `tests/test_service_template.py` also checks pre-mutation guard ordering, batch forwarding, runtime-only activation decisions and runs real file/link rollback tasks with an injected failure under temporary storage. It substitutes the systemd/readiness phase; actual service activation still requires the supported target host and is a separate authorized operation.
+
+Capture conversion uses `wifi_converter_version`, `wifi_converter_url` and
+`wifi_converter_sha256` together. The converter checksum participates in the
+immutable release identity. Only its executable is installed, not the generator.
+`wifi_max_capture_bytes` defaults to 67,108,864 (maximum 268,435,456); converted
+hashes still obey `wifi_max_hash_bytes`. Preflight converts a checked-in synthetic
+capture in temporary data-directory storage and checks it with the staged engine.
+Verification uploads that raw capture through the installed client/API and recovers
+its known password. Pause submitters and finish in-flight previews/uploads before
+maintenance: the existing idle checks cannot observe those requests atomically.

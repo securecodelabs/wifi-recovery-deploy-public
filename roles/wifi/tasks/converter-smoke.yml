@@ -1,0 +1,65 @@
+---
+- name: Create temporary converter validation directory
+  ansible.builtin.tempfile:
+    state: directory
+    path: '{{ wifi_data_dir }}'
+    prefix: converter-smoke-
+  become: true
+  become_user: '{{ wifi_service_user }}'
+  register: wifi_converter_smoke
+  changed_when: false
+
+- name: Validate converter with the checked-in synthetic capture
+  block:
+    - name: Stage synthetic capture
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/tests/fixtures/synthetic.pcapng'
+        dest: '{{ wifi_converter_smoke.path }}/synthetic.pcapng'
+        owner: '{{ wifi_service_user }}'
+        group: '{{ wifi_service_group }}'
+        mode: '0600'
+      changed_when: false
+
+    - name: Convert the synthetic handshake
+      ansible.builtin.command:
+        argv:
+          - '{{ wifi_release_dir }}/bin/wifi-cap2hashcat'
+          - '{{ wifi_converter_smoke.path }}/synthetic.pcapng'
+          - --timeout-ms
+          - '5000'
+          - --output
+          - '{{ wifi_converter_smoke.path }}/input.hc22000'
+      become: true
+      become_user: '{{ wifi_service_user }}'
+      changed_when: false
+
+    - name: Check converted input with the staged engine
+      ansible.builtin.command:
+        argv:
+          - '{{ wifi_release_dir }}/engine/bin/wifi-gpu'
+          - preview
+          - --hashes
+          - '{{ wifi_converter_smoke.path }}/input.hc22000'
+          - --mode
+          - mask
+          - --mask
+          - ABCDEF12
+          - --backend
+          - cpu
+          - --cpu-threads
+          - '1'
+      environment: '{{ wifi_runtime_environment }}'
+      become: true
+      become_user: '{{ wifi_service_user }}'
+      changed_when: false
+      register: wifi_converter_preview
+      failed_when: >-
+        wifi_converter_preview.rc != 0 or
+        (wifi_converter_preview.stdout | from_json).input.record_count | default(0) != 1 or
+        (wifi_converter_preview.stdout | from_json).input.duplicates | default(-1) != 0
+  always:
+    - name: Remove temporary converter validation files
+      ansible.builtin.file:
+        path: '{{ wifi_converter_smoke.path }}'
+        state: absent
+      changed_when: false

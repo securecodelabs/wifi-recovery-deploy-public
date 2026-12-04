@@ -12,10 +12,12 @@ WorkingDirectory={{ wifi_root }}
 ExecStart={{ wifi_root }}/current/bin/wifi-recovery-api \
     --listen {{ wifi_listen_socket }} \
     --data-dir {{ wifi_data_dir }} \
+    --converter {{ wifi_root }}/current/bin/wifi-cap2hashcat \
     --engine {{ wifi_root }}/current/engine/bin/wifi-gpu \
     --wordlists {{ wifi_root }}/current/bin/wifi-wordlists \
     --wordlists-config {{ wifi_root }}/current/share/catalog.toml \
     --max-jobs {{ wifi_max_jobs }} \
+    --max-capture-bytes {{ wifi_max_capture_bytes }} \
     --max-hash-bytes {{ wifi_max_hash_bytes }} \
     --max-mask-bytes {{ wifi_max_mask_bytes }} \
     --max-kernel-bytes {{ wifi_max_kernel_bytes }} \

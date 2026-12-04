@@ -1,2 +1,4 @@
 * text=auto eol=lf
+*.pcap -text
+*.pcapng -text
 *.sh text eol=lf

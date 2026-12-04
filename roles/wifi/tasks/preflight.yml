@@ -25,6 +25,8 @@
       - wifi_hip_device | int >= 0
       - wifi_max_jobs | int >= 1
       - wifi_max_jobs | int <= 10000
+      - wifi_max_capture_bytes | int >= 1
+      - wifi_max_capture_bytes | int <= 268435456
       - wifi_max_hash_bytes | int >= 1
       - wifi_max_hash_bytes | int <= 8388608
       - wifi_max_mask_bytes | int >= 1
@@ -76,6 +78,7 @@
   loop:
     - {version: '{{ wifi_api_version }}', url: '{{ wifi_api_url }}', sha256: '{{ wifi_api_sha256 }}'}
     - {version: '{{ wifi_client_version }}', url: '{{ wifi_client_url }}', sha256: '{{ wifi_client_sha256 }}'}
+    - {version: '{{ wifi_converter_version }}', url: '{{ wifi_converter_url }}', sha256: '{{ wifi_converter_sha256 }}'}
     - {version: '{{ wifi_engine_version }}', url: '{{ wifi_engine_url }}', sha256: '{{ wifi_engine_sha256 }}'}
     - {version: '{{ wifi_wordlists_version }}', url: '{{ wifi_wordlists_url }}', sha256: '{{ wifi_wordlists_sha256 }}'}
   loop_control:
@@ -92,7 +95,7 @@
     wifi_release_id: >-
       api-{{ wifi_api_version }}-client-{{ wifi_client_version }}-gpu-{{ wifi_engine_version }}-{{
       ((wifi_api_sha256 + wifi_client_sha256 + wifi_engine_sha256
-      + wifi_wordlists_sha256 + wifi_catalog_sha256) | hash('sha256'))[:16] }}
+      + wifi_wordlists_sha256 + wifi_catalog_sha256 + wifi_converter_sha256) | hash('sha256'))[:16] }}
     wifi_unit_path: '/etc/systemd/system/{{ wifi_service_name }}.service'
     wifi_listen_socket: '{{ wifi_listen_address }}:{{ wifi_port }}'
     wifi_health_url: >-

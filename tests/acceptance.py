@@ -116,7 +116,7 @@ class API:
             require(bool(page["jobs"]), "Job pagination made no progress")
 
 
-def suite(api, client):
+def suite(api, client, capture):
     api.quiescent()
     ready = api.request("/readyz")
     require(ready.get("ready") is True, "API is not ready")
@@ -125,6 +125,7 @@ def suite(api, client):
     json.loads(info.stdout)
     keep = None
     try:
+        capture_acceptance(api, client, capture)
         key = str(uuid.uuid4())
         job_id = api.submit("Deploy000?d", key=key)["id"]
         api.wait(job_id, {"recovered"})
@@ -155,11 +156,27 @@ def suite(api, client):
         keep = job_id
         return {"job_id": job_id, "result_sha256": digest(result), "ready": ready,
                 "passed": ["cli", "recovery", "idempotency", "conflict", "exhaustion",
-                           "candidate_limit", "resume", "queue", "stop"]}
+                           "candidate_limit", "resume", "queue", "stop", "raw_capture"]}
     finally:
         for owned in api.owned:
             if owned != keep:
                 api.cleanup(owned)
+
+
+def capture_acceptance(api, client, capture):
+    flags = ["--mode", "mask", "--mask", "ABCDEF1?H"]
+    base = [client, "--server", api.url]
+    preview = json.loads(command([*base, "--json", "preview", "--input", capture, *flags]))
+    require(preview["conversion"]["format"] == "pcapng", "Capture was not converted")
+    require(preview["input"]["record_count"] == 1, "Wrong converted record count")
+    job = json.loads(command([*base, "--json", "submit", capture, *flags]))
+    api.owned.append(job["id"])
+    require(job["input_sha256"] == hashlib.sha256(Path(capture).read_bytes()).hexdigest(), "Wrong capture identity")
+    require(job["artifacts"]["file"]["sha256"] != job["input_sha256"], "Wrong derived identity")
+    api.wait(job["id"], {"recovered"})
+    result = api.request(f"/v2/jobs/{job['id']}/result")
+    matches = result["engine_result"]["matches"]
+    require(len(matches) == 1 and matches[0]["verified"] and matches[0]["password_hex"] == b"ABCDEF12".hex(), "Raw capture recovery failed")
 
 
 def command(argv, codes=(0,)):
@@ -234,7 +251,7 @@ class LocalStack:
         self.api.url = f"http://127.0.0.1:{port}"
         self.process = subprocess.Popen([
             self.args.api, "--listen", f"127.0.0.1:{port}", "--data-dir", str(self.data),
-            "--engine", self.args.engine, "--wordlists", self.args.wordlists,
+            "--converter", self.args.converter, "--engine", self.args.engine, "--wordlists", self.args.wordlists,
             "--wordlists-config", str(self.catalog), "--backend", "cpu", "--cpu-threads", "2",
             "--batch-size", "16", "--free-reserve-bytes", "1048576"],
             stdout=self.log, stderr=self.log)
@@ -287,12 +304,20 @@ class LocalStack:
         hashes = path.with_suffix(".hc22000")
         command([self.args.converter, path, "--output", hashes])
         require(hashes.stat().st_size > 0, "Converter produced no records")
-        return hashes
+        return path
 
     def recovered(self, hashes, password, flags, expected_execution=None):
-        preview = self.cli("preview", "--hashes", hashes, *flags)
+        preview = self.cli("preview", "--input", hashes, *flags)
         require(int(preview["valid_candidates"]) > 0, "Empty preview")
+        human_preview = self.cli("preview", "--input", hashes, *flags, human=True)
+        require(human_preview.startswith("Preview:"), "Compact preview was not human readable")
         job = self.cli("submit", hashes, *flags)
+        if hashes.suffix in (".pcap", ".pcapng"):
+            require(preview["conversion"]["exported_records"] == "1", "Missing conversion summary")
+            require(job["input_sha256"] == hashlib.sha256(hashes.read_bytes()).hexdigest(), "Source identity changed")
+            require(job["artifacts"]["file"]["sha256"] != job["input_sha256"], "Source and derived identity were confused")
+            saved = self.data / "jobs" / job["id"]
+            require(not (saved / "source.capture").exists() and not (saved / "report.json").exists(), "Raw capture/report retained")
         final = self.api.wait(job["id"], {"recovered"})
         if expected_execution:
             for key, value in expected_execution.items():
@@ -357,7 +382,7 @@ def local_modes(stack, wordlist):
             elif flag != "--allow-software-vulkan=false":
                 standalone_flags.append(flag)
         output = stack.root / f"standalone-{index}.json"
-        command([stack.args.engine, "recover", "--hashes", hashes, "--results-file", output,
+        command([stack.args.engine, "recover", "--hashes", hashes.with_suffix(".hc22000"), "--results-file", output,
                  *standalone_flags])
         require(all(m["password_hex"] == password.encode().hex()
                     for m in json.loads(output.read_text(encoding="utf-8"))["matches"]),
@@ -457,7 +482,7 @@ def local_suite(args):
             stack.task("delete", imported, "--yes")
             stack.task("delete", hex_id, "--yes")
             require(stack.cli("wordlists", "list")["versions"] == [], "Library cleanup failed")
-            base = suite(stack.api, args.client)
+            base = suite(stack.api, args.client, str(Path(__file__).parent / "fixtures/synthetic.pcapng"))
             stack.api.cleanup(base["job_id"])
             return {"passed": base["passed"] + ["pcap", "pcapng", "native_utf8", "transliteration",
                     "four_modes", "zero_hybrid", "ordered_sources", "custom_sets", "nondefault_options",
@@ -476,6 +501,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("suite")
     run.add_argument("--client", required=True)
+    run.add_argument("--capture", required=True)
     commands.add_parser("quiescent")
     check = commands.add_parser("verify")
     check.add_argument("job_id")
@@ -492,7 +518,7 @@ def main():
         return
     api = API(args.url)
     if args.command == "suite":
-        print(json.dumps(suite(api, args.client)))
+        print(json.dumps(suite(api, args.client, args.capture)))
     elif args.command == "quiescent":
         api.quiescent()
         print(json.dumps({"quiescent": True}))

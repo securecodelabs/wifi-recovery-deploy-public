@@ -20,6 +20,14 @@
     group: '{{ wifi_service_group }}'
     mode: '0700'
 
+- name: Install synthetic capture for raw upload acceptance
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/tests/fixtures/synthetic.pcapng'
+    dest: '{{ wifi_root }}/verification/synthetic.pcapng'
+    owner: '{{ wifi_service_user }}'
+    group: '{{ wifi_service_group }}'
+    mode: '0600'
+
 - name: Exercise real recovery and job lifecycle operations
   ansible.builtin.command:
     argv:
@@ -30,6 +38,8 @@
       - suite
       - --client
       - '{{ wifi_root }}/current/bin/wifi-recovery-client'
+      - --capture
+      - '{{ wifi_root }}/verification/synthetic.pcapng'
   become: true
   become_user: '{{ wifi_service_user }}'
   changed_when: true
