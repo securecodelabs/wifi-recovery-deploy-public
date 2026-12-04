@@ -188,7 +188,7 @@ def command(argv, codes=(0,)):
 def fixture_catalog(root):
     """Tiny local substitutes for downloads; no external wordlists or captures."""
     files = {"words": b"wrongpass\nABCDEF12\n", "hexwords": b"4142434445463132\n",
-             "lt.dic": "2\nąžuolas\nnamas\n".encode(),
+             "lt.dic": "2\nąžuolas\nnamas\n".encode(), "subs.dic": b"1\npomidoras\n",
              "lt.aff": b"SET UTF-8\n", "COPYING": b"Synthetic fixture: CC0\n"}
 
     class Handler(BaseHTTPRequestHandler):
@@ -206,7 +206,7 @@ def fixture_catalog(root):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
     catalog = "schema_version = 2\nstorage_dir = 'unused'\n"
-    for name in ("words", "hexwords", "lt.dic"):
+    for name in ("words", "hexwords", "lt.dic", "subs.dic"):
         catalog += f"""
 [[wordlists]]
 id = '{name.split('.')[0]}'
@@ -222,7 +222,7 @@ max_download_bytes = 1048576
 max_unpacked_bytes = 1048576
 sha256 = '{hashlib.sha256(files[name]).hexdigest()}'
 """
-        if name == "lt.dic":
+        if name.endswith(".dic"):
             catalog += f"""[wordlists.dictionary]
 revision = '{'1' * 40}'
 aff_url = '{base}/lt.aff'
@@ -433,6 +433,34 @@ def local_options(stack):
     stack.cli("preview", "--mode", "mask", "--mask", "password", "--runtime", "1", codes=(2,))
 
 
+def substitution_modes(stack):
+    """Recover originals, preset/custom variants and a four-digit hybrid suffix."""
+    stack.task("download", "--catalog-id", "subs")
+    prepare = ("prepare", "--catalog-id", "subs", "--case", "original", "--transliteration", "ascii")
+    preset = stack.task(*prepare, "--leet")["result"]["manifest"]
+    mappings = ["A=4", "E=3", "I=1", "O=0", "S=5", "T=7", "a=4", "e=3", "i=1", "o=0", "s=5", "t=7"]
+    require(preset["provenance"]["options"]["substitutions"] == mappings, "Leet mappings lost")
+    require(preset["lines"] == 2, "Expected original and one combined variant")
+    explicit = [arg for mapping in reversed(mappings) for arg in ("--substitute", mapping)]
+    require(stack.task(*prepare, *explicit)["result"]["manifest"]["id"] == preset["id"], "Equivalent mappings changed identity")
+    custom = stack.task(*prepare, "--substitute", "o=0", "--substitute", "a=4")["result"]["manifest"]["id"]
+    human = stack.cli("wordlists", "info", preset["id"], human=True)
+    require('"o=0"' in human and "originals + combined variant" in human, "Missing readable mappings")
+    preview = stack.cli("preview", "--mode", "append", "--wordlist-id", preset["id"], "--mask", "?d{0,4}")
+    require(int(preview["raw_candidates"]) == 22222, "Substituted hybrid range changed")
+    cases = [
+        ("pomidoras", ["--mode", "wordlist", "--wordlist-id", preset["id"]]),
+        ("p0m1d0r45", ["--mode", "wordlist", "--wordlist-id", preset["id"]]),
+        ("p0m1d0r450042", ["--mode", "append", "--wordlist-id", preset["id"], "--mask", "?d{0,4}", "--candidate-offset", "11111"]),
+        ("p0mid0r4s", ["--mode", "wordlist", "--wordlist-id", custom]),
+    ]
+    for index, (password, flags) in enumerate(cases, 100):
+        capture = stack.capture(password, index)
+        execution, expected = local_execution(stack.args, 256)
+        stack.recovered(capture, password, flags + execution, expected)
+    return [preset["id"], custom]
+
+
 def local_suite(args):
     with tempfile.TemporaryDirectory(prefix="wifi-v2-acceptance-") as temporary:
         root = Path(temporary)
@@ -460,6 +488,7 @@ def local_suite(args):
                                 "--mask", "?d?d?d?d", "--increment", "--increment-min", "0", "--increment-max", "4")
             require(int(preview["raw_candidates"]) % 11111 == 0, "Zero-to-four digit expansion is incomplete")
             local_modes(stack, prepared)
+            substituted = substitution_modes(stack)
             execution, expected = local_execution(stack.args, 3)
             stack.recovered(root / "synthetic-0.hc22000", "ABCDEF12",
                             ["--mode", "wordlist", "--wordlist-id", hex_id, "--wordlist-format", "hex"]
@@ -481,12 +510,15 @@ def local_suite(args):
             stack.task("delete", prepared, "--yes")
             stack.task("delete", imported, "--yes")
             stack.task("delete", hex_id, "--yes")
+            for wordlist in substituted:
+                stack.task("delete", wordlist, "--yes")
             require(stack.cli("wordlists", "list")["versions"] == [], "Library cleanup failed")
             base = suite(stack.api, args.client, str(Path(__file__).parent / "fixtures/synthetic.pcapng"))
             stack.api.cleanup(base["job_id"])
             return {"passed": base["passed"] + ["pcap", "pcapng", "native_utf8", "transliteration",
                     "four_modes", "zero_hybrid", "ordered_sources", "custom_sets", "nondefault_options",
-                    "offset_resume", "large_u64", "immutable_artifacts", "library_lifecycle", "human_output"],
+                    "offset_resume", "large_u64", "immutable_artifacts", "library_lifecycle", "human_output",
+                    "leet", "custom_substitutions", "substitution_identity", "substituted_digit_suffix"],
                     "gpu_backend": args.gpu_backend}
         finally:
             stack.stop()
