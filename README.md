@@ -1,6 +1,6 @@
 # wifi-recovery-deploy-public
 
-Version **0.2.0**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
+Version **0.2.1**. See the [matched v2 releases, examples and upgrade procedure](docs/v2-release.md).
 
 Deploy the public WiFi recovery API, CLI and GPU engine directly onto an existing
 Ubuntu amd64 host with Ansible and systemd. No image build is required.
