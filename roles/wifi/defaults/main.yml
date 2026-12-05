@@ -32,25 +32,25 @@ wifi_startup_delay: 2
 
 # Checksum-pinned coordinated v2 release assets.
 # Override version, URL and checksum together for a different matched set.
-wifi_api_version: '0.4.0'
+wifi_api_version: '0.4.1'
 wifi_api_url: >-
-  https://github.com/securecodelabs/wifi-recovery-api-public/releases/download/v0.4.0/wifi-recovery-api-linux-amd64
+  https://github.com/securecodelabs/wifi-recovery-api-public/releases/download/v0.4.1/wifi-recovery-api-linux-amd64
 # SHA-256 of the public API executable; this is not an API credential.
-wifi_api_sha256: 'bba8789ff847be1b1065a68681f3939830c9f97109c31593a8a3c9ba992315ad' # gitleaks:allow
-wifi_client_version: '0.5.0'
+wifi_api_sha256: '845572955194388fc9e306cdcfcf7bd4293dd496b90d59bc3ff273a7f59b1e38' # gitleaks:allow
+wifi_client_version: '0.6.0'
 wifi_client_url: >-
-  https://github.com/securecodelabs/wifi-recovery-client-public/releases/download/v0.5.0/wifi-recovery-client-linux-amd64
-wifi_client_sha256: 'f935eb996ce9dce7d6471df4990557c5c936317ca84a6c87273707f3ca61c20b'
+  https://github.com/securecodelabs/wifi-recovery-client-public/releases/download/v0.6.0/wifi-recovery-client-linux-amd64
+wifi_client_sha256: 'e29b96609993cbab0bbdd50ceae6c029d31547345b3a637b41dc5af04fadc88c'
 wifi_engine_version: '0.18.0'
 wifi_engine_url: >-
   https://github.com/securecodelabs/wifi-gpu-public/releases/download/v0.18.0/wifi-gpu-v0.18.0-linux-amd64.tar.gz
 wifi_engine_sha256: '7017dbdecc81778c1afe1f3b6e525516abd5e4f9a4a2fe92768b8d472d9bfa5c'
-wifi_wordlists_version: '0.9.0'
+wifi_wordlists_version: '0.10.0'
 wifi_wordlists_url: >-
-  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.9.0/wifi-wordlists-linux-amd64
-wifi_wordlists_sha256: '865da32ffde52d7c9c18f97a33dbb3d4d156a90ed430c2372b4f14c3502f755e'
+  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.10.0/wifi-wordlists-linux-amd64
+wifi_wordlists_sha256: 'ccf4bdb15f1d6c62f699e3e9205135184ecb02e8edeb21e4f3c39a9b51d49ba8'
 wifi_catalog_url: >-
-  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.9.0/catalog.toml
+  https://github.com/securecodelabs/wifi-wordlists-public/releases/download/v0.10.0/catalog.toml
 wifi_catalog_sha256: '2bc92a37d20f8f243368b01f22b3e196ef37fde553ed137b266b6139e476b371'
 
 wifi_converter_version: '0.4.0'
