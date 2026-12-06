@@ -5,11 +5,11 @@ Use this matched set for the v2 service and CLI:
 | Project | Version |
 | --- | --- |
 | [wifi-gpu-public](https://github.com/securecodelabs/wifi-gpu-public/releases/tag/v0.18.0) | 0.18.0 |
-| [wifi-wordlists-public](https://github.com/securecodelabs/wifi-wordlists-public/releases/tag/v0.10.1) | 0.10.1 |
-| [wifi-cap2hashcat-public](https://github.com/securecodelabs/wifi-cap2hashcat-public/releases/tag/v0.4.0) | 0.4.0 |
+| [wifi-wordlists-public](https://github.com/securecodelabs/wifi-wordlists-public/releases/tag/v0.10.2) | 0.10.2 |
+| [wifi-cap2hashcat-public](https://github.com/securecodelabs/wifi-cap2hashcat-public/releases/tag/v0.4.1) | 0.4.1 |
 | [wifi-recovery-api-public](https://github.com/securecodelabs/wifi-recovery-api-public/releases/tag/v0.4.1) | 0.4.1 |
 | [wifi-recovery-client-public](https://github.com/securecodelabs/wifi-recovery-client-public/releases/tag/v0.6.0) | 0.6.0 |
-| [wifi-recovery-deploy-public](https://github.com/securecodelabs/wifi-recovery-deploy-public/releases/tag/v0.3.2) | 0.3.2 |
+| [wifi-recovery-deploy-public](https://github.com/securecodelabs/wifi-recovery-deploy-public/releases/tag/v0.3.3) | 0.3.3 |
 
 The engine, API and client use protocol/checkpoint v2. The helper's catalog,
 library and preparation formats have their own versions. Old command aliases,
@@ -17,6 +17,17 @@ v1 HTTP routes, v1 checkpoints and v1 job storage are not supported. For a first
 API with fresh storage and keep v1 data separately. Existing v2 data remains usable.
 
 API 0.3.1 sanitizes validation errors and treats malformed converter output as a service failure; deployment 0.2.1 pins that correction.
+
+## Concurrent output publication
+
+Converter 0.4.1 and helper 0.10.2 lock both output destinations until publication
+finishes. A competing writer to either file fails with `Output is busy` before
+publishing; retry once the current writer finishes. This also covers exports
+from separate library directories. Unrelated destinations remain independent.
+Persistent `.wifi-output-locks` directories must remain in place while commands
+may run. Locks release automatically on process exit. This is concurrency
+protection, not an atomic two-file transaction against I/O errors or power loss.
+Existing v2 jobs, wordlists and command options remain unchanged.
 
 ## Download and unpack progress
 
