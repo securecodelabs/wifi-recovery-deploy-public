@@ -34,7 +34,7 @@ class ConverterSmokeTests(unittest.TestCase):
                 engine.chmod(0o700)
             marker = root / "activated"
             variables = {"wifi_data_dir": str(root / "data"), "wifi_release_dir": str(root / "release"),
-                         "wifi_service_user": getpass.getuser(), "wifi_service_group": getpass.getuser(),
+                         "wifi_service_user": getpass.getuser(), "wifi_service_group": str(os.getegid()),
                          "wifi_runtime_environment": {}}
             play = [{"hosts": "localhost", "gather_facts": False, "vars": variables,
                      "tasks": [{"ansible.builtin.import_tasks": str(ROOT / "roles/wifi/tasks/converter-smoke.yml")},
