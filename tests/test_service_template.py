@@ -1,8 +1,8 @@
 """Test service argument boundaries, including Jinja whitespace behavior."""
 
-import getpass
 import hashlib
 import json
+import os
 import pathlib
 import shlex
 import shutil
@@ -81,7 +81,7 @@ class ServiceTemplateTests(unittest.TestCase):
             unit.write_text(previous)
             import base64
             variables = {"wifi_root": str(root), "wifi_release_dir": str(new), "wifi_unit_path": str(unit),
-                             "wifi_service_user": getpass.getuser(), "wifi_service_group": getpass.getuser(),
+                             "wifi_service_user": str(os.geteuid()), "wifi_service_group": str(os.getegid()),
                              "wifi_unit_contents": desired,
                              "wifi_previous_current": {"stat": {"exists": True, "lnk_source": str(old)}},
                              "wifi_previous_unit_stat": {"stat": {"exists": True}},
@@ -90,6 +90,10 @@ class ServiceTemplateTests(unittest.TestCase):
                          if "ansible.builtin.copy" in t or "ansible.builtin.file" in t]
             restores = [t for t in activation["rescue"]
                         if "ansible.builtin.copy" in t or "ansible.builtin.file" in t]
+            # Temporary units belong to the test user; deployed units remain root-owned.
+            for task in mutations + restores:
+                if "ansible.builtin.copy" in task:
+                    task["ansible.builtin.copy"].update(owner=str(os.geteuid()), group=str(os.getegid()))
             play = [{"hosts": "localhost", "gather_facts": False, "vars": variables,
                      "tasks": [{"block": mutations + [{"ansible.builtin.fail": {"msg": "Injected failure"}}],
                                 "rescue": restores}]}]
@@ -98,6 +102,7 @@ class ServiceTemplateTests(unittest.TestCase):
             result = subprocess.run(["ansible-playbook", "-i", "localhost,", "-c", "local", str(fixture)],
                                     capture_output=True, text=True, timeout=60, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("Injected failure", result.stdout)
             self.assertEqual((root / "current").resolve(), old)
             self.assertEqual(unit.read_text(), previous)
 
