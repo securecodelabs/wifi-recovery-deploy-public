@@ -111,6 +111,11 @@ captures and recovered passwords.
 
 ## Verify locally and on the target
 
+GitHub CI runs `scripts/check.sh` on pull requests and pushes to `main`. The
+required `Validation` check validates playbooks and runs regression tests; it
+does not deploy. The two optional real-binary smoke tests require local
+`WIFI_TEST_*` executable paths.
+
 ```sh
 bash scripts/check.sh
 ansible-playbook -i inventory.yml verify.yml --ask-become-pass
